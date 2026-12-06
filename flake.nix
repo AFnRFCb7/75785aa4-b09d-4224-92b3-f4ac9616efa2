@@ -25,7 +25,7 @@
                                                                                     ''
                                                                                         STANDARD_ERROR_FILE="$( mktemp --suffix ".standard-error" )"
                                                                                         STANDARD_OUTPUT_FILE="$( mktemp --suffix ".standard-output.json" )"
-                                                                                        if ${ config.execute-application arguments }/bin/${ name } ${ lib.escapeShellArgs runtime-arguments } ${ if builtins.typeOf runtime-standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime-standard-input ) }" } > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
+                                                                                        if ${ config.write-shell-json-application arguments }/bin/${ name } ${ lib.escapeShellArgs runtime-arguments } ${ if builtins.typeOf runtime-standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime-standard-input ) }" } > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
                                                                                         then
                                                                                             EXIT_CODE="$?"
                                                                                         else
@@ -68,7 +68,7 @@
                                         in
                                             with identified ;
                                                 {
-                                                    config.execute-application =
+                                                    config.write-shell-json-application =
                                                         { name , output , runtimeInputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
@@ -226,7 +226,7 @@
                                                                             exit "$EXIT_CODE"
                                                                         '' ;
                                                                 } ;
-                                                    options.execute-application = lib.mkOption { type = lib.types.functionTo lib.types.package ; } ;
+                                                    options.write-shell-json-application = lib.mkOption { type = lib.types.functionTo lib.types.package ; } ;
                                                 } ;
                             in
                                 {

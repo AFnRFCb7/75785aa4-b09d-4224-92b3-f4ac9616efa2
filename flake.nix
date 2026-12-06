@@ -7,73 +7,58 @@
                     { input , output } :
                         let
                             check =
-                                system : runNixOSTest :
-                                    {
-                                        ceiling ,
-                                        directory ,
-                                        group ,
-                                        start
-                                    } @arguments :
-                                    {
-                                        current ,
-                                        next
-                                    } :
+                                system : runNixOSTest : { name , output , runtimeInputs , text } @arguments : { exit-code , expected-output , runtime-arguments , runtime-standard-input } :
                                         runNixOSTest
                                             {
                                                 name = "check" ;
                                                 nodes.client =
                                                     { config , pkgs , ... } :
                                                         {
-                                                            config =
-                                                                {
-                                                                    environment.systemPackages =
-                                                                        [
-                                                                            (
-                                                                                pkgs.writeShellApplication
-                                                                                    {
-                                                                                        name = "setup" ;
-                                                                                        runtimeInputs = [ config.sequential.packages.setup ] ;
-                                                                                        text = "sequential" ;
-                                                                                    }
-                                                                            )
-                                                                            (
-                                                                                pkgs.writeShellApplication
-                                                                                    {
-                                                                                        name = "use" ;
-                                                                                        runtimeInputs = [ config.sequential.packages.use ] ;
-                                                                                        text =
-                                                                                            ''
-                                                                                                CURRENT="$( sequential )"
-                                                                                                if [[ "$CURRENT" != "${ current }" ]]
-                                                                                                then
-                                                                                                    echo "current is not right"
-                                                                                                    exit 9
-                                                                                                fi
-                                                                                                NEXT="$( sequential )"
-                                                                                                if [[ "$NEXT" != "${ next }" ]]
-                                                                                                then
-                                                                                                    echo "next is not right"
-                                                                                                    exit 9
-                                                                                                fi
-                                                                                            '' ;
-                                                                                    }
-                                                                            )
-                                                                        ] ;
-                                                                    sequential = arguments ;
-                                                                    users.users =
-                                                                        {
-                                                                            allowed = { extraGroups = [ group ] ; isRegularUser = true ; } ;
-                                                                            not-allowed = { isRegularUser = true ; } ;
-                                                                        } ;
-                                                                } ;
-                                                            imports = [ implementation ] ;
+                                                            config.environment.systemPackages =
+                                                                [
+                                                                    (
+                                                                        pkgs.writeShellApplication
+                                                                            {
+                                                                                name = "check" ;
+                                                                                runtimeInputs = [ pkgs.coreutils pkgs.diffutils pkgs.jq ] ;
+                                                                                text =
+                                                                                    ''
+                                                                                        STANDARD_ERROR_FILE="$( mktemp --suffix ".standard-error" )"
+                                                                                        STANDARD_OUTPUT_FILE="$( mktemp --suffix ".standard-output.json" )"
+                                                                                        if ${ config.execute-application arguments }/bin/${ name } ${ lib.escapeShellArgs runtime-arguments } ${ if builtins.typeOf runtime-standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime-standard-input ) }" } > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
+                                                                                        then
+                                                                                            EXIT_CODE="$?"
+                                                                                        else
+                                                                                            EXIT_CODE="$?"
+                                                                                        fi
+                                                                                        if [[ -s "$STANDARD_ERROR_FILE" ]]
+                                                                                        then
+                                                                                            echo standard error was emitted >&2
+                                                                                            exit 9
+                                                                                        fi
+                                                                                        if [[ "$EXIT_CODE" != "${ builtins.toString exit-code }" ]]
+                                                                                        then
+                                                                                            echo wrong exit code >&2
+                                                                                            exit 9
+                                                                                        fi
+                                                                                        COMPACT_OUTPUT_FILE="$( mktemp --suffix ".imploded-output.json" )"
+                                                                                        jq --compact-output --sort-keys 'del(.after, .before, .elapsed)' "$STANDARD_OUTPUT_FILE" > "$COMPACT_OUTPUT_FILE"
+                                                                                        EXPECTED_OUTPUT_FILE="$( mktemp --suffix ".expected-output.json" )"
+                                                                                        jq --compact-output --sort-keys '.' ${ builtins.toFile "expected.json" expected-output } > "$EXPECTED_OUTPUT_FILE"
+                                                                                        if ! diff --unified "$EXPECTED_OUTPUT_FILE" "$COMPACT_OUTPUT_FILE"
+                                                                                        then
+                                                                                            echo wrong output >&2
+                                                                                            exit 9
+                                                                                        fi
+                                                                                    '' ;
+                                                                            }
+                                                                    )
+                                                                ] ;
                                                         } ;
                                                 testScript =
                                                     ''
                                                         client.wait_for_unit("multi-user.target")
-                                                        client.succeed("setup")
-                                                        client.failure("su -s /bin/sh -c use not-allowed")
-                                                        client.succeed("su -s /bin/sh -c use allowed")
+                                                        client.succeed("check")
                                                     '' ;
                                             } ;
                             implementation =
@@ -83,11 +68,11 @@
                                         in
                                             with identified ;
                                                 {
-                                                    config.execute =
-                                                        { command , name , output } :
+                                                    config.execute-application =
+                                                        { name , output , runtimeInputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
-                                                                    name = "execute" ;
+                                                                    name = name ;
                                                                     runtimeInputs =
                                                                         [
                                                                             pkgs.bash
@@ -102,6 +87,7 @@
                                                                                             ''
                                                                                                 : "${ "$" }{AFTER:?AFTER must be exported}"
                                                                                                 : "${ "$" }{BEFORE:?BEFORE must be exported}"
+                                                                                                : "${ "$" }{COMMAND:?COMMAND must be exported}"
                                                                                                 : "${ "$" }{ELAPSED:?ELAPSED must be exported}"
                                                                                                 : "${ "$" }{EXIT_CODE:?EXIT_CODE must be exported}"
                                                                                                 : "${ "$" }{EXPORTS_JSON:?EXPORTS_JSON must be exported}"
@@ -118,25 +104,25 @@
                                                                                                     --sort-keys \
                                                                                                     --argjson AFTER "$AFTER" \
                                                                                                     --argjson BEFORE "$BEFORE" \
-                                                                                                    --arg COMMAND "${ lib.escapeShellArg command }" \
                                                                                                     --argjson ELAPSED "$ELAPSED" \
                                                                                                     --argjson EXIT_CODE "$EXIT_CODE" \
                                                                                                     --argjson EXPORTS "$EXPORTS_JSON" \
-                                                                                                    --arg NAME "${ name }" \
+                                                                                                    --arg NAME ${ lib.escapeShellArg name } \
                                                                                                     --arg OUTPUT "${ if output then "text" else "json" }" \
                                                                                                     --rawfile STANDARD_ERROR "$STANDARD_ERROR_FILE" \
                                                                                                     --argjson STANDARD_OUTPUT "$STANDARD_OUTPUT" \
+                                                                                                    --arg TEXT ${ lib.escapeShellArg text } \
                                                                                                     '{
                                                                                                         "after" : $AFTER ,
                                                                                                         "before" : $BEFORE ,
-                                                                                                        "command" : $COMMAND ,
                                                                                                         "exit-code" : $EXIT_CODE ,
                                                                                                         "elapsed" : $ELAPSED ,
                                                                                                         "exports" : $EXPORTS ,
                                                                                                         "name" : $NAME ,
                                                                                                         "output" : $OUTPUT ,
                                                                                                         "standard-error" : $STANDARD_ERROR ,
-                                                                                                        "standard-output" : $STANDARD_OUTPUT
+                                                                                                        "standard-output" : $STANDARD_OUTPUT ,
+                                                                                                        "text" : $TEXT
                                                                                                     }'
                                                                                             '' ;
                                                                                     }
@@ -150,6 +136,7 @@
                                                                                             ''
                                                                                                 : "${ "$" }{AFTER:?AFTER must be exported}"
                                                                                                 : "${ "$" }{BEFORE:?BEFORE must be exported}"
+                                                                                                : "${ "$" }{COMMAND:?COMMAND must be exported}"
                                                                                                 : "${ "$" }{ELAPSED:?ELAPSED must be exported}"
                                                                                                 : "${ "$" }{EXIT_CODE:?EXIT_CODE must be exported}"
                                                                                                 : "${ "$" }{EXPORTS_JSON:?EXPORTS_JSON must be exported}"
@@ -160,25 +147,25 @@
                                                                                                     --sort-keys \
                                                                                                     --argjson AFTER "$AFTER" \
                                                                                                     --argjson BEFORE "$BEFORE" \
-                                                                                                    --arg COMMAND "${ lib.escapeShellArg command }" \
                                                                                                     --argjson ELAPSED "$ELAPSED" \
                                                                                                     --argjson EXIT_CODE "$EXIT_CODE" \
                                                                                                     --argjson EXPORTS "$EXPORTS_JSON" \
-                                                                                                    --arg NAME "${ name }" \
+                                                                                                    --arg NAME ${ lib.escapeShellArg name } \
                                                                                                     --arg OUTPUT "${ if output then "text" else "json" }" \
                                                                                                     --rawfile STANDARD_ERROR "$STANDARD_ERROR_FILE" \
                                                                                                     --rawfile STANDARD_OUTPUT "$STANDARD_OUTPUT_FILE" \
+                                                                                                    --arg TEXT ${ lib.escapeShellArg text } \
                                                                                                     '{
                                                                                                         "after" : $AFTER ,
                                                                                                         "before" : $BEFORE ,
-                                                                                                        "command" : $COMMAND ,
                                                                                                         "exit-code" : $EXIT_CODE ,
                                                                                                         "elapsed" : $ELAPSED ,
                                                                                                         "exports" : $EXPORTS ,
                                                                                                         "name" : $NAME ,
                                                                                                         "output" : $OUTPUT ,
                                                                                                         "standard-error" : $STANDARD_ERROR ,
-                                                                                                        "standard-output" : $STANDARD_OUTPUT
+                                                                                                        "standard-output" : $STANDARD_OUTPUT ,
+                                                                                                        "text" : $TEXT
                                                                                                     }'
                                                                                             '' ;
                                                                                     }
@@ -205,6 +192,8 @@
                                                                                         ;;
                                                                                 esac
                                                                             done
+                                                                            COMMAND="${ pkgs.writeShellApplication { name = "command" ; runtimeInputs = runtimeInputs ; text = text ; } }/bin/command" ;
+                                                                            export COMMAND
                                                                             EXIT_CODE=0
                                                                             EXPORTS_JSON="$( jq --null-input --sort-keys --args '$ARGS.positional | map(capture("^(?<name>[^=]+)=(?<value>.*)$") | { (.name) : .value } ) | add // {}' "${ "$" }{exports[@]}" )"
                                                                             export EXPORTS_JSON
@@ -222,7 +211,7 @@
                                                                                 # shellcheck disable=SC2163
                                                                                 export "$EXPORT"
                                                                             done
-                                                                            if bash -c "${ lib.escapeShellArg command }" > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
+                                                                            if bash -c "$COMMAND" > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
                                                                             then
                                                                                 EXIT_CODE="$?"
                                                                             else
@@ -237,7 +226,7 @@
                                                                             exit "$EXIT_CODE"
                                                                         '' ;
                                                                 } ;
-                                                    options.execute = lib.mkOption { type = lib.types.functionTo lib.types.package ; } ;
+                                                    options.execute-application = lib.mkOption { type = lib.types.functionTo lib.types.package ; } ;
                                                 } ;
                             in
                                 {
@@ -245,8 +234,17 @@
                                     checks =
                                         system : runNixOSTest :
                                             {
-                                                normal = check system runNixOSTest { ceiling = 133130 ; directory = "/build/sequential" ; group = "sequential-130" ; start = 104 ; } { current = "000104" ; next = "000105" ; } ;
-                                                overflow = check system runNixOSTest { ceiling = 133130 ; directory = "/build/sequential" ; group = "sequential-189" ; start = 104 ; } { current = "133129" ; next = "000000" ; } ;
+                                                fail =
+                                                    let
+                                                        name = "foobar" ;
+                                                        text =
+                                                            ''
+                                                                echo -n "$1"
+                                                                echo -n "$2" >&2
+                                                                cat
+                                                                exit "$3"
+                                                            '' ;
+                                                        in check system runNixOSTest { name = name ; output = true ; runtimeInputs = [ pkgs.coreutils ] ; text = text ; } { exit-code = 112 ; expected-output = builtins.toJSON { exit-code = 112 ; exports = { } ; name = name ; standard-error = "156" ; standard-output = "102175" ; text = text ; } ; runtime-arguments = [ "102" "156" "112" ] ; runtime-standard-input = 175 ; } ;
                                             } ;
                                     implementation = output implementation ;
                                 } ;

@@ -7,62 +7,68 @@
                     { input , output } :
                         let
                             check =
-                                system : runNixOSTest : { name , output , runtimeInputs , text } @arguments : { exit-code , expected-output , runtime-arguments , runtime-standard-input } :
-                                        runNixOSTest
-                                            {
-                                                name = "check" ;
-                                                nodes.client =
-                                                    { config , pkgs , ... } :
-                                                        {
-                                                            config.environment.systemPackages =
-                                                                [
-                                                                    (
-                                                                        pkgs.writeShellApplication
-                                                                            {
-                                                                                name = "check" ;
-                                                                                runtimeInputs = [ pkgs.coreutils pkgs.diffutils pkgs.jq ] ;
-                                                                                text =
-                                                                                    ''
-                                                                                        STANDARD_ERROR_FILE="$( mktemp --suffix ".standard-error" )"
-                                                                                        STANDARD_OUTPUT_FILE="$( mktemp --suffix ".standard-output.json" )"
-                                                                                        if ${ config.write-shell-json-application arguments }/bin/${ name } ${ lib.escapeShellArgs runtime-arguments } ${ if builtins.typeOf runtime-standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime-standard-input ) }" } > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
-                                                                                        then
-                                                                                            EXIT_CODE="$?"
-                                                                                        else
-                                                                                            EXIT_CODE="$?"
-                                                                                        fi
-                                                                                        if [[ -s "$STANDARD_ERROR_FILE" ]]
-                                                                                        then
-                                                                                            echo standard error was emitted >&2
-                                                                                            exit 9
-                                                                                        fi
-                                                                                        if [[ "$EXIT_CODE" != "${ builtins.toString exit-code }" ]]
-                                                                                        then
-                                                                                            echo wrong exit code >&2
-                                                                                            exit 9
-                                                                                        fi
-                                                                                        COMPACT_OUTPUT_FILE="$( mktemp --suffix ".imploded-output.json" )"
-                                                                                        jq --compact-output --sort-keys 'del(.after, .before, .elapsed)' "$STANDARD_OUTPUT_FILE" > "$COMPACT_OUTPUT_FILE"
-                                                                                        EXPECTED_OUTPUT_FILE="$( mktemp --suffix ".expected-output.json" )"
-                                                                                        jq --compact-output --sort-keys '.' ${ builtins.toFile "expected.json" expected-output } > "$EXPECTED_OUTPUT_FILE"
-                                                                                        if ! diff --unified "$EXPECTED_OUTPUT_FILE" "$COMPACT_OUTPUT_FILE"
-                                                                                        then
-                                                                                            echo wrong output >&2
-                                                                                            exit 9
-                                                                                        fi
-                                                                                    '' ;
-                                                                            }
-                                                                    )
-                                                                ] ;
-                                                        } ;
-                                                testScript =
-                                                    ''
-                                                        client.wait_for_unit("multi-user.target")
-                                                        client.succeed("check")
-                                                    '' ;
-                                            } ;
+                                system : runNixOSTest : { ensemble , exit-code , expected-output } : { arguments , standard-input } @runtime :
+                                    runNixOSTest
+                                        {
+                                            name = "check" ;
+                                            nodes.client =
+                                                { config , lib , pkgs , ... } :
+                                                    {
+                                                        config.environment.systemPackages =
+                                                            [
+                                                                (
+                                                                    pkgs.writeShellApplication
+                                                                        {
+                                                                            name = "check" ;
+                                                                            runtimeInputs = [ config.setup config.specification config.verification pkgs.coreutils pkgs.diffutils pkgs.jq ] ;
+                                                                            text =
+                                                                                ''
+                                                                                    STANDARD_ERROR_FILE="$( mktemp --suffix ".standard-error" )"
+                                                                                    STANDARD_OUTPUT_FILE="$( mktemp --suffix ".standard-output.json" )"
+                                                                                    WORKING_DIRECTORY="$( mktemp --suffix ".work" --directory )"
+                                                                                    trap 'rm --recursive --force "$WORKING_DIRECTORY"' EXIT
+                                                                                    cd "$WORKING_DIRECTORY"
+                                                                                    setup
+                                                                                    if specification ${ lib.escapeShellArgs runtime.arguments } ${ if builtins.typeOf runtime.standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime.standard-input ) }" } > "$STANDARD_OUTPUT_FILE" 2> "$STANDARD_ERROR_FILE"
+                                                                                    then
+                                                                                        EXIT_CODE="$?"
+                                                                                    else
+                                                                                        EXIT_CODE="$?"
+                                                                                    fi
+                                                                                    if [[ -s "$STANDARD_ERROR_FILE" ]]
+                                                                                    then
+                                                                                        echo standard error was emitted >&2
+                                                                                        exit 9
+                                                                                    fi
+                                                                                    if [[ "$EXIT_CODE" != "${ builtins.toString exit-code }" ]]
+                                                                                    then
+                                                                                        echo wrong exit code >&2
+                                                                                        exit 9
+                                                                                    fi
+                                                                                    COMPACT_OUTPUT_FILE="$( mktemp --suffix ".imploded-output.json" )"
+                                                                                    jq --compact-output --sort-keys 'del(.after, .before, .elapsed)' "$STANDARD_OUTPUT_FILE" > "$COMPACT_OUTPUT_FILE"
+                                                                                    EXPECTED_OUTPUT_FILE="$( mktemp --suffix ".expected-output.json" )"
+                                                                                    jq --compact-output --sort-keys '.' ${ builtins.toFile "expected.json" expected-output } > "$EXPECTED_OUTPUT_FILE"
+                                                                                    if ! diff --unified "$EXPECTED_OUTPUT_FILE" "$COMPACT_OUTPUT_FILE"
+                                                                                    then
+                                                                                        echo wrong output >&2
+                                                                                        exit 9
+                                                                                    fi
+                                                                                    verification
+                                                                                '' ;
+                                                                        }
+                                                                )
+                                                            ] ;
+                                                        imports = [ ensemble implementation ] ;
+                                                    } ;
+                                            testScript =
+                                                ''
+                                                    client.wait_for_unit("multi-user.target")
+                                                    client.succeed("check")
+                                                '' ;
+                                        } ;
                             implementation =
-                                { pkgs , config , ... } @module :
+                                { pkgs , lib , config , ... } @module :
                                     let
                                         identified = input module ;
                                         in
@@ -199,7 +205,6 @@
                                                                             export EXPORTS_JSON
                                                                             TEMPORARY_DIRECTORY="$( mktemp --suffix ".execute" --directory )"
                                                                             trap 'rm --recursive --force "$TEMPORARY_DIRECTORY"' EXIT
-                                                                            cd "$TEMPORARY_DIRECTORY"
                                                                             BEFORE="$( date +%s )"
                                                                             export BEFORE
                                                                             STANDARD_ERROR_FILE="$TEMPORARY_DIRECTORY/standard-error"
@@ -242,9 +247,60 @@
                                                                 echo -n "$1"
                                                                 echo -n "$2" >&2
                                                                 cat
+                                                                echo -n 123 >> 158
                                                                 exit "$3"
                                                             '' ;
-                                                        in check system runNixOSTest { name = name ; output = true ; runtimeInputs = [ pkgs.coreutils ] ; text = text ; } { exit-code = 112 ; expected-output = builtins.toJSON { exit-code = 112 ; exports = { } ; name = name ; standard-error = "156" ; standard-output = "102175" ; text = text ; } ; runtime-arguments = [ "102" "156" "112" ] ; runtime-standard-input = 175 ; } ;
+                                                        in
+                                                            check
+                                                                system
+                                                                runNixOSTest
+                                                                {
+                                                                    ensemble =
+                                                                        { config , lib , pkgs , ... } :
+                                                                            {
+                                                                                config =
+                                                                                    {
+                                                                                        setup =
+                                                                                            pkgs.writeShellApplication
+                                                                                                {
+                                                                                                    name = "setup" ;
+                                                                                                    runtimeInputs = [ pkgs.coreutils ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            echo 144 > 158
+                                                                                                        '' ;
+                                                                                                } ;
+                                                                                        specification = config.write-shell-json-application { name = name ; output = true ; runtimeInputs = [ pkgs.coreutils ] ; text = text ; } ;
+                                                                                        verification =
+                                                                                            pkgs.writeShellApplication
+                                                                                                {
+                                                                                                    name = "verification" ;
+                                                                                                    runtimeInputs = [ pkgs.coreutils ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            VERIFY="$( cat 158 )"
+                                                                                                            if [[ "$VERIFY" != "144123" ]]
+                                                                                                            then
+                                                                                                                echo failed to verify
+                                                                                                                exit 9
+                                                                                                            fi
+                                                                                                        '' ;
+                                                                                                } ;
+                                                                                    } ;
+                                                                                options =
+                                                                                    {
+                                                                                        setup = lib.mkOption { readOnly = true ; type = lib.types.package ; } ;
+                                                                                        specification = lib.mkOption { readOnly = true ; type = lib.types.package ; } ;
+                                                                                        verification = lib.mkOption { readOnly = true ; type = lib.types.package ; } ;
+                                                                                    } ;
+                                                                            } ;
+                                                                    exit-code = 112 ;
+                                                                    expected-output = builtins.toJSON { exit-code = 112 ; exports = { ALPHA = "102" ; BETA = "156" ; GAMMA = "112" ; } ; name = name ; standard-error = "156" ; standard-output = "102175" ; text = text ; } ;
+                                                                }
+                                                                {
+                                                                    arguments = [ "--export" "ALPHA" "102" "--export" "BETA" "156" "--export" "GAMMA" "112" ] ;
+                                                                    standard-input = 175 ;
+                                                                } ;
                                             } ;
                                     implementation = output implementation ;
                                 } ;

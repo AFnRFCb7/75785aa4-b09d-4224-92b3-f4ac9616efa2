@@ -41,7 +41,7 @@
                                                                                                                 touch "$POST/${ builtins.toString index }/FLAG
                                                                                                             '' ;
                                                                                                     } ;
-                                                                                            value = builtins.elemAt posts index ;
+                                                                                            value = builtins.elemAt post index ;
                                                                                             in "${ application }/bin/post" ;
                                                                                 in builtins.genList generator ( builtins.length post ) ;
                                                                         in config.lazy-shell-application ( application // { post = post_ ; } ) ;

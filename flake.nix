@@ -4,7 +4,7 @@
         { self , sequential } :
             {
                 lib =
-                    { input , output } :
+                    { input ? x : x , output ? x : x } :
                         let
                             check =
                                 system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , standard-input } @runtime : { status , standard-output } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :

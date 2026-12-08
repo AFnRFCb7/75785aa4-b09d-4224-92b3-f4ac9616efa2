@@ -626,7 +626,7 @@
                                                             input = false ;
                                                             name = "foobar" ;
                                                             output = true ;
-                                                            post =
+                                                            posts =
                                                                 [
                                                                     {
                                                                         runtimeInputs = { pkgs , ... } : [ pkgs.coreutils ] ;

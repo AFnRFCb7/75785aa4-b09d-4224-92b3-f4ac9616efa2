@@ -407,7 +407,7 @@
                                                                                                         else if type == "temporary-file" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
                                                                                                         else if type == "read-only-bind-directory" || type == "read-only-bind-file" then [ "--ro-bind" source "/mounts/${ name }" ]
                                                                                                         else if type == "read-write-bind-directory" || type == "read-write-bind-file" then [ "--bind" source "/mounts/${ name }" ]
-                                                                                                        else builtins.throw ( builtins.toJSON { code = 7933966189297445 ; name = name ; source = source ; type = type ; } )
+                                                                                                        else builtins.throw ( builtins.toJSON { code = 7933966189297445 ; name = name ; source = source ; type = type ; } ) ;
                                                                                                 in builtins.attrValues ( builtins.mapAttrs mapper mounts ) ;
                                                                                         name = "user-environment" ;
                                                                                         runScript = "application" ;

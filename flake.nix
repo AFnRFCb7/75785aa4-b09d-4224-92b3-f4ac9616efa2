@@ -43,7 +43,7 @@
                                                                                                             fi
                                                                                                         '' ;
                                                                                                 } ;
-                                                                                in builtins.genList generator ( builtins.length post ) ;
+                                                                                in builtins.genList generator ( builtins.length posts ) ;
                                                                         in config.lazy-shell-application ( application // { post = post_ ; } ) ;
                                                                 environment.systemPackages =
                                                                     [

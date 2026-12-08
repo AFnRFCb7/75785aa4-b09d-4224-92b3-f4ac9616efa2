@@ -7,7 +7,7 @@
                     { input , output } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , post , runtime-inputs , text } @application : { arguments , standard-input } @runtime : { status , sleep , standard-output } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , post , runtime-inputs , text } @application : { arguments , standard-input } @runtime : { status , standard-output } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     runNixOSTest
                                         {
                                             name = "check" ;
@@ -16,7 +16,35 @@
                                                     {
                                                         config =
                                                             {
-                                                                application = config.lazy-shell-application application ;
+                                                                application =
+                                                                    let
+                                                                        post_ =
+                                                                            let
+                                                                                generator =
+                                                                                    index :
+                                                                                        let
+                                                                                            application =
+                                                                                                pkgs.writeShellApplication
+                                                                                                    {
+                                                                                                        name = "post" ;
+                                                                                                        runtimeInputs = [ ] ;
+                                                                                                        text =
+                                                                                                            ''
+                                                                                                                : "${ "$" }{POST:?POST must be exported}"
+                                                                                                                mkdir --parents "$POST/${ builtins.toString index }
+                                                                                                                if ${ value } > "$POST/${ builtins.toString index }/standard-output" 2> "$POST/${ builtins.toString index }/standard-error"
+                                                                                                                then
+                                                                                                                    echo "$?" > "$POST/${ builtins.toString index }/status"
+                                                                                                                else
+                                                                                                                    echo "$?" > "$POST/${ builtins.toString index }/status"
+                                                                                                                fi
+                                                                                                                touch "$POST/${ builtins.toString index }/FLAG
+                                                                                                            '' ;
+                                                                                                    } ;
+                                                                                            value = builtins.elemAt posts index ;
+                                                                                            in "${ application }/bin/post" ;
+                                                                                in builtins.genList generator ( builtins.length post ) ;
+                                                                        in config.lazy-shell-application ( application // { post = post_ ; } ) ;
                                                                 environment.systemPackages =
                                                                     [
                                                                         (
@@ -30,20 +58,42 @@
                                                                                             config.verification
                                                                                             pkgs.coreutils
                                                                                             pkgs.diffutils
+                                                                                            (
+                                                                                                if output then
+                                                                                                    pkgs.writeShellApplication
+                                                                                                        {
+                                                                                                            name = "standard-output" ;
+                                                                                                            runtimeInputs = [ pkgs.jq ] ;
+                                                                                                            text =
+                                                                                                                ''
+                                                                                                                    jq --sort-keys '.' ${ builtins.toFile "standard-output.json" ( builtins.toJSON standard-output ) }
+                                                                                                                '' ;
+                                                                                                        }
+                                                                                                else
+                                                                                                    pkgs.writeShellApplication
+                                                                                                        {
+                                                                                                            name = "standard-output" ;
+                                                                                                            runtimeInputs = [ pkgs.coreutils ] ;
+                                                                                                            text =
+                                                                                                                ''
+                                                                                                                    cat ${ builtins.toFile "standard-output" standard-output }
+                                                                                                                '' ;
+                                                                                                        }
+                                                                                            )
                                                                                         ] ;
                                                                                     text =
                                                                                         ''
                                                                                             CHECK_DIRECTORY=/build/check
                                                                                             export CHECK_DIRECTORY
-                                                                                            export MOUNTS="$CHECK_DIRECTORY/mounts"
-                                                                                            mkdir --parents "$MOUNTS"
+                                                                                            export POST="$CHECK_DIRECTORY/post"
+                                                                                            mkdir --parents "$POST"
                                                                                             mkdir --parents "$CHECK_DIRECTORY/expected/setup"
                                                                                             touch "$CHECK_DIRECTORY/expected/setup/standard-error"
                                                                                             touch "$CHECK_DIRECTORY/expected/setup/standard-output"
                                                                                             echo 0 > "$CHECK_DIRECTORY/expected/setup/status"
                                                                                             mkdir --parents "$CHECK_DIRECTORY/expected/application"
                                                                                             touch "$CHECK_DIRECTORY/expected/application/standard-error"
-                                                                                            cat ${ builtins.toFile "standard-output" standard-output } > "$CHECK_DIRECTORY/expected/application/standard-output"
+                                                                                            standard-output > "$CHECK_DIRECTORY/expected/application/standard-output"
                                                                                             echo ${ builtins.toString status } > "$CHECK_DIRECTORY/expected/application/status"
                                                                                             mkdir --parents "$CHECK_DIRECTORY/expected/verification"
                                                                                             touch "$CHECK_DIRECTORY/expected/verification/standard-error"
@@ -83,15 +133,21 @@
                                                                                             config.post-verification
                                                                                             pkgs.coreutils
                                                                                             pkgs.diffutils
+                                                                                            pkgs.findutils
                                                                                             pkgs.util-linux
                                                                                         ] ;
                                                                                     text =
                                                                                         ''
                                                                                             CHECK_DIRECTORY=/build/check
                                                                                             trap 'rm --recursive --force "$CHECK_DIRECTORY"' EXIT
-                                                                                            sleep ${ builtins.toString sleep }s
-                                                                                            exec 147> "$CHECK_DIRECTORY/lock"
-                                                                                            flock -x 147
+                                                                                            export POST="$CHECK_DIRECTORY/post"
+                                                                                            mkdir --parents "$POST"
+                                                                                            COUNT=0
+                                                                                            while [[ "$COUNT" -lt ${ builtins.toString ( builtins.length post ) } ]]
+                                                                                            do
+                                                                                                COUNT="$( find "$POST" -maxdepth 2 -mindepth 2 -type f -name "FLAG" | wc --lines )"
+                                                                                                sleep 1
+                                                                                            done
                                                                                             export MOUNTS="$CHECK_DIRECTORY/mounts"
                                                                                             mkdir --parents "$CHECK_DIRECTORY/expected/post-verification"
                                                                                             touch "$CHECK_DIRECTORY/expected/post-verification/standard-error"
@@ -230,6 +286,24 @@
                                                                                                                     mkfifo "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
                                                                                                                 ''
                                                                                                             ]
+                                                                                                        else if type == "read-only-bind-directory" || type == "read-write-bind-directory" then
+                                                                                                            [
+                                                                                                                ''
+                                                                                                                    mkdir --parents "${ source }"
+                                                                                                                ''
+                                                                                                            ]
+                                                                                                        else if type == "read-only-bind-file" || type == "read-write-bind-file" then
+                                                                                                            [
+                                                                                                                ''
+                                                                                                                    DIRECTORY="$( dirname "${ source }" )"
+                                                                                                                ''
+                                                                                                                ''
+                                                                                                                    mkdir --parents "$DIRECTORY"
+                                                                                                                ''
+                                                                                                                ''
+                                                                                                                    touch "${ source }"
+                                                                                                                ''
+                                                                                                            ]
                                                                                                         else if type == "temporary-directory" then
                                                                                                             [
                                                                                                                 ''
@@ -245,7 +319,7 @@
                                                                                                                     touch "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
                                                                                                                 ''
                                                                                                             ]
-                                                                                                        else if builtins.any ( t : t == type ) [ "read-only-bind" "read-write-bind" "memory" ] then [ ]
+                                                                                                        else if type == "memory" then [ ]
                                                                                                         else builtins.throw ( builtins.toJSON { code = 3168899631725869 ; name = name ; source = source ; type = type ; } ) ;
                                                                                                 in builtins.concatStringsSep "\n" ( builtins.concatLists [ [ '': "${ "$" }{HOST_DIRECTORY?:HOST_DIRECTORY must be exported"'' ''mkdir --parents "$HOST_DIRECTORY/mounts"'' ] ] ( builtins.attrValues ( builtins.mapAttrs mapper mounts ) ) ) ;
                                                                                     }
@@ -331,8 +405,8 @@
                                                                                                         else if type == "pipe" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
                                                                                                         else if type == "temporary-directory" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
                                                                                                         else if type == "temporary-file" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
-                                                                                                        else if type == "read-only-bind" then [ "--ro-bind" source "/mounts/${ name }" ]
-                                                                                                        else if type == "read-write-bind" then [ "--bind" source "/mounts/${ name }" ]
+                                                                                                        else if type == "read-only-bind-directory" || type == "read-only-bind-file" then [ "--ro-bind" source "/mounts/${ name }" ]
+                                                                                                        else if type == "read-write-bind-directory" || type == "read-write-bind-file" then [ "--bind" source "/mounts/${ name }" ]
                                                                                                         else builtins.throw ( builtins.toJSON { code = 7933966189297445 ; name = name ; source = source ; type = type ; } )
                                                                                                 in builtins.attrValues ( builtins.mapAttrs mapper mounts ) ;
                                                                                         name = "user-environment" ;
@@ -535,58 +609,77 @@
                                     checks =
                                         system : runNixOSTest :
                                             {
-                                                fail =
-                                                    let
-                                                        name = "foobar" ;
-                                                        text =
-                                                            ''
-                                                                echo -n "$1"
-                                                                echo -n "$2" >&2
-                                                                cat
-                                                                echo -n 123 >> 158
-                                                                exit "$3"
-                                                            '' ;
-                                                        in
-                                                            check
-                                                                system
-                                                                runNixOSTest
-                                                                {
-                                                                    ensemble =
-                                                                        { config , lib , pkgs , ... } :
+                                                easy =
+                                                    check
+                                                        system
+                                                        runNixOSTest
+                                                        {
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    # I could do stuff here but it is not needed / useful for many tests including this one
+                                                                '' ;
+                                                        }
+                                                        {
+                                                            exports = { ALPHA = "152" ; } ;
+                                                            mounts = { target = { source = "/build/mounts/directory" ; type = "read-write-bind-directory" ; } ; } ;
+                                                            input = false ;
+                                                            name = "foobar" ;
+                                                            output = true ;
+                                                            post =
+                                                                [
+                                                                    (
+                                                                        pkgs.writeShellApplication
                                                                             {
-                                                                                config =
-                                                                                    {
-                                                                                        specification = config.write-lazy-shell-application { name = name ; output = true ; runtimeInputs = [ pkgs.coreutils ] ; text = text ; } ;
-                                                                                    } ;
-                                                                            } ;
-                                                                    exit-code = 112 ;
-                                                                    expected-output = builtins.toJSON { exit-code = 112 ; exports = { ALPHA = "102" ; BETA = "156" ; GAMMA = "112" ; } ; name = name ; standard-error = "156" ; standard-output = "102175" ; text = text ; } ;
-                                                                    setup =
-                                                                        {
-                                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
-                                                                            text =
-                                                                                ''
-                                                                                    echo 144 > 158
-                                                                                '' ;
-                                                                        } ;
-                                                                    verification =
-                                                                        {
-                                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
-                                                                            text =
-                                                                                ''
-                                                                                    VERIFY="$( cat 158 )"
-                                                                                    if [[ "$VERIFY" != "144123" ]]
-                                                                                    then
-                                                                                        echo failed to verify
-                                                                                        exit 9
-                                                                                    fi
-                                                                                '' ;
-                                                                        } ;
-                                                                }
-                                                                {
-                                                                    arguments = [ "--export" "ALPHA" "102" "--export" "BETA" "156" "--export" "GAMMA" "112" ] ;
-                                                                    standard-input = 175 ;
-                                                                } ;
+                                                                                name = "post" ;
+                                                                                runtimeInputs = [ pkgs.coreutils ] ;
+                                                                                text =
+                                                                                    ''
+                                                                                        echo -n 187 >> "/build/mounts/directory/file"
+                                                                                    '' ;
+                                                                            }
+                                                                    )
+                                                                ] ;
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    echo -n "$ALPHA" >> /mounts/target/file
+                                                                    echo -n "$1" >> /mounts/target/file
+                                                                    cat >> /mounts/target/file
+                                                                '' ;
+                                                        }
+                                                        {
+                                                            arguments = [ "118" ] ;
+                                                            standard-input = "130" ;
+                                                        }
+                                                        {
+                                                            standard-output = "" ;
+                                                            status = 0 ;
+                                                        }
+                                                        {
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    VERIFICATION="$( cat < /build/mounts/directory/file )"
+                                                                    if [[ "$VERIFICATION" != "152118130" ]
+                                                                    then
+                                                                        echo "wrong verification" >&2
+                                                                        exit 9
+                                                                    fi
+                                                                '' ;
+                                                        }
+                                                        {
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    VERIFICATION="$( cat < /build/mounts/directory/file )"
+                                                                    if [[ "$VERIFICATION" != "152118130187" ]
+                                                                    then
+                                                                        echo "wrong verification" >&2
+                                                                        exit 9
+                                                                    fi
+                                                                '' ;
+                                                        } ;
                                             } ;
                                     implementation = output implementation ;
                                 } ;

@@ -23,7 +23,7 @@
                                                                                 generator =
                                                                                     index :
                                                                                         let
-                                                                                            value = builtins.elemAt post index ;
+                                                                                            value = builtins.elemAt posts index ;
                                                                                             in
                                                                                                 {
                                                                                                     runtime-inputs =

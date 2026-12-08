@@ -7,7 +7,7 @@
                     { input , output } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , post , runtime-inputs , text } @application : { arguments , standard-input } @runtime : { status , standard-output } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , standard-input } @runtime : { status , standard-output } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     runNixOSTest
                                         {
                                             name = "check" ;
@@ -23,26 +23,26 @@
                                                                                 generator =
                                                                                     index :
                                                                                         let
-                                                                                            application =
-                                                                                                pkgs.writeShellApplication
-                                                                                                    {
-                                                                                                        name = "post" ;
-                                                                                                        runtimeInputs = [ ] ;
-                                                                                                        text =
-                                                                                                            ''
-                                                                                                                : "${ "$" }{POST:?POST must be exported}"
-                                                                                                                mkdir --parents "$POST/${ builtins.toString index }
-                                                                                                                if ${ value } > "$POST/${ builtins.toString index }/standard-output" 2> "$POST/${ builtins.toString index }/standard-error"
-                                                                                                                then
-                                                                                                                    echo "$?" > "$POST/${ builtins.toString index }/status"
-                                                                                                                else
-                                                                                                                    echo "$?" > "$POST/${ builtins.toString index }/status"
-                                                                                                                fi
-                                                                                                                touch "$POST/${ builtins.toString index }/FLAG
-                                                                                                            '' ;
-                                                                                                    } ;
                                                                                             value = builtins.elemAt post index ;
-                                                                                            in "${ application }/bin/post" ;
+                                                                                            in
+                                                                                                {
+                                                                                                    runtime-inputs =
+                                                                                                        [
+                                                                                                            pkgs.coreutils
+                                                                                                            ( pkgs.writeShellApplication { name = "post" ; runtimeInputs = value.runtime-inputs module ; text =value.text ; } )
+                                                                                                        ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            trap 'touch /build/posts/${ builtins.toString index }/FLAG' EXIT
+                                                                                                            mkdir --parents /build/posts/${ builtins.toString index }
+                                                                                                            if post > /build/posts/${ builtins.toString index }/standard-output 2> /build/posts/${ builtins.toString index }/standard-error
+                                                                                                            then
+                                                                                                                echo -n "$?" > /build/posts/${ builtins.toString index }/status
+                                                                                                            else
+                                                                                                                echo -n "$?" > /build/posts/${ builtins.toString index }/status
+                                                                                                            fi
+                                                                                                        '' ;
+                                                                                                } ;
                                                                                 in builtins.genList generator ( builtins.length post ) ;
                                                                         in config.lazy-shell-application ( application // { post = post_ ; } ) ;
                                                                 environment.systemPackages =
@@ -140,12 +140,12 @@
                                                                                         ''
                                                                                             CHECK_DIRECTORY=/build/check
                                                                                             trap 'rm --recursive --force "$CHECK_DIRECTORY"' EXIT
-                                                                                            export POST="$CHECK_DIRECTORY/post"
-                                                                                            mkdir --parents "$POST"
+                                                                                            export POSTS="$CHECK_DIRECTORY/posts"
+                                                                                            mkdir --parents "$POSTS"
                                                                                             COUNT=0
                                                                                             while [[ "$COUNT" -lt ${ builtins.toString ( builtins.length post ) } ]]
                                                                                             do
-                                                                                                COUNT="$( find "$POST" -maxdepth 2 -mindepth 2 -type f -name "FLAG" | wc --lines )"
+                                                                                                COUNT="$( find "$POSTS" -maxdepth 2 -mindepth 2 -type f -name "FLAG" | wc --lines )"
                                                                                                 sleep 1
                                                                                             done
                                                                                             export MOUNTS="$CHECK_DIRECTORY/mounts"
@@ -213,7 +213,7 @@
                                             with identified ;
                                                 {
                                                     config.write-lazy-shell-application =
-                                                        { exports , mounts , input , name , output , post , runtime-inputs , text } :
+                                                        { exports , mounts , input , name , output , posts , runtime-inputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
                                                                     name = name ;
@@ -246,16 +246,16 @@
                                                                                         text =
                                                                                             let
                                                                                                 mapper =
-                                                                                                    name : value :
+                                                                                                    { runtime-inputs , text } :
                                                                                                         ''
-                                                                                                            nohup post ${ lib.escapeShellArg value } > "$HOST_DIRECTORY/post/standard-output/${ name }" 2> "$HOST_DIRECTORY/post/standard-error/${ name }" &
+                                                                                                            nohup  ${ pkgs.writeShellApplication { name = "post" ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/post > "$HOST_DIRECTORY/post/standard-output/${ name }" 2> "$HOST_DIRECTORY/post/standard-error/${ name }" &
                                                                                                         '' ;
                                                                                                 in
                                                                                                     ''
                                                                                                         : "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"
                                                                                                         mkdir --parents "$HOST_DIRECTORY/post/standard-error"
                                                                                                         mkdir --parents "$HOST_DIRECTORY/post/standard-output"
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs mapper post ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.map mapper posts ) }
                                                                                                         mkdir --parents "$HOST_DIRECTORY/pid/standard-error"
                                                                                                         mkdir --parents "$HOST_DIRECTORY/pid/standard-output"
                                                                                                         exec 113> "$HOST_DIRECTORY/cleanup.lock"
@@ -628,17 +628,13 @@
                                                             output = true ;
                                                             post =
                                                                 [
-                                                                    (
-                                                                        pkgs.writeShellApplication
-                                                                            {
-                                                                                name = "post" ;
-                                                                                runtimeInputs = [ pkgs.coreutils ] ;
-                                                                                text =
-                                                                                    ''
-                                                                                        echo -n 187 >> "/build/mounts/directory/file"
-                                                                                    '' ;
-                                                                            }
-                                                                    )
+                                                                    {
+                                                                        runtimeInputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                                        text =
+                                                                            ''
+                                                                                echo -n 187 >> "/build/mounts/directory/file"
+                                                                            '' ;
+                                                                    }
                                                                 ] ;
                                                             runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
                                                             text =

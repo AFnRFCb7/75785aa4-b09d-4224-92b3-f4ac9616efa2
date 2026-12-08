@@ -143,7 +143,7 @@
                                                                                             export POSTS="$CHECK_DIRECTORY/posts"
                                                                                             mkdir --parents "$POSTS"
                                                                                             COUNT=0
-                                                                                            while [[ "$COUNT" -lt ${ builtins.toString ( builtins.length post ) } ]]
+                                                                                            while [[ "$COUNT" -lt ${ builtins.toString ( builtins.length posts ) } ]]
                                                                                             do
                                                                                                 COUNT="$( find "$POSTS" -maxdepth 2 -mindepth 2 -type f -name "FLAG" | wc --lines )"
                                                                                                 sleep 1

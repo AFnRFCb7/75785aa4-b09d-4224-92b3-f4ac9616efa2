@@ -115,7 +115,6 @@
                                                                                                     mkdir --parents ${ expected-directory }/setup
                                                                                                     touch ${ expected-directory }/setup/standard-error
                                                                                                     touch ${ expected-directory }/setup/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/setup/status
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
                                                                                                     standard-output > ${ expected-directory }/application/standard-output
@@ -123,14 +122,8 @@
                                                                                                     mkdir --parents ${ expected-directory }/verification
                                                                                                     touch ${ expected-directory }/verification/standard-error
                                                                                                     touch ${ expected-directory }/verification/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/verification/status
                                                                                                     mkdir --parents ${ observed-directory }/setup
-                                                                                                    if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/setup/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/setup/status
-                                                                                                    fi
+                                                                                                    setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
                                                                                                     mkdir --parents ${ observed-directory }/application
                                                                                                     ${ builtins.concatStringsSep "\n" ( lib.mapAttrsToList ( name : value : "export ${ name }=${ lib.escapeShellArg value }" ) runtime.exports ) }
                                                                                                     mkdir --parents ${ unredacted-directory }/application
@@ -142,12 +135,7 @@
                                                                                                     fi
                                                                                                     jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
                                                                                                     mkdir --parents ${ observed-directory }/verification
-                                                                                                    if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/verification/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/verification/status
-                                                                                                    fi
+                                                                                                    verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
                                                                                                     mkdir --parents ${ posts-directory }
                                                                                                 '' ;
@@ -177,14 +165,8 @@
                                                                                                     mkdir --parents ${ expected-directory }/post-verification
                                                                                                     touch ${ expected-directory }/post-verification/standard-error
                                                                                                     touch ${ expected-directory }/post-verification/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/post-verification/status
                                                                                                     mkdir --parents ${ observed-directory }/post-verification
-                                                                                                    if post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/post-verification/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/post-verification/status
-                                                                                                    fi
+                                                                                                    post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
                                                                                                 '' ;
                                                                                         }
@@ -634,6 +616,80 @@
                                     checks =
                                         system : runNixOSTest :
                                             {
+                                                bad-setup =
+                                                    check
+                                                        system
+                                                        runNixOSTest
+                                                        {
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    cd /mounts/target
+                                                                '' ;
+                                                        }
+                                                        {
+                                                            exports = [ "ALPHA" ] ;
+                                                            mounts = { target = { source = "/build/mounts/directory" ; type = "read-write-bind-directory" ; } ; } ;
+                                                            input = false ;
+                                                            name = "foobar" ;
+                                                            output = true ;
+                                                            posts =
+                                                                [
+                                                                    {
+                                                                        runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                                        text =
+                                                                            ''
+                                                                                echo -n 187 >> "/build/mounts/directory/file"
+                                                                            '' ;
+                                                                    }
+                                                                ] ;
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    # shellcheck disable=SC2129
+                                                                    echo -n "$ALPHA" >> /mounts/target/file
+                                                                    echo -n "$1" >> /mounts/target/file
+                                                                '' ;
+                                                        }
+                                                        {
+                                                            arguments = [ "118" ] ;
+                                                            exports = { ALPHA = "152" ; } ;
+                                                            standard-input = null ;
+                                                        }
+                                                        {
+                                                            standard-output =
+                                                                {
+                                                                    input = { arguments = [ "118" ] ; exports = { ALPHA = "$ALPHA" ; } ; } ;
+                                                                    output = { standard-error = "" ; standard-output = "" ; status = 0 ; } ;
+                                                                } ;
+                                                            status = 0 ;
+                                                        }
+                                                        {
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
+                                                            text =
+                                                                ''
+                                                                    VERIFICATION="$( cat < /build/mounts/directory/file )"
+                                                                    if [[ "$VERIFICATION" != "152118" ]]
+                                                                    then
+                                                                        echo "wrong verification $VERIFICATION" >&2
+                                                                        exit 9
+                                                                    fi
+                                                                '' ;
+                                                        }
+                                                        {
+                                                            runtime-inputs = { pkgs , ... } : [ pkgs.coreutils pkgs.findutils ] ;
+                                                            text =
+                                                                ''
+                                                                    CHECK_DIRECTORY=/build/check
+                                                                    VERIFICATION="$( cat < /build/mounts/directory/file )"
+                                                                    if [[ "$VERIFICATION" != "152118187" ]]
+                                                                    then
+                                                                        echo "wrong post verification $VERIFICATION" >&2
+                                                                        find "$CHECK_DIRECTORY/posts" -type f -print -exec cat {} \;
+                                                                        exit 9
+                                                                    fi
+                                                                '' ;
+                                                        } ;
                                                 easy =
                                                     check
                                                         system

@@ -141,7 +141,7 @@
                                                                                                         echo "$?" > ${ observed-directory }/application/status
                                                                                                     fi
                                                                                                     jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
-                                                                                                    mkdir --parents 2> ${ observed-directory }/verification
+                                                                                                    mkdir --parents ${ observed-directory }/verification
                                                                                                     if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
                                                                                                     then
                                                                                                         echo "$?" > ${ observed-directory }/verification/status

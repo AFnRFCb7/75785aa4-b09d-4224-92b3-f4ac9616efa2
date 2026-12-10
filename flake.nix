@@ -115,7 +115,7 @@
                                                                                                     mkdir --parents ${ expected-directory }/setup
                                                                                                     touch ${ expected-directory }/setup/standard-error
                                                                                                     touch ${ expected-directory }/setup/standard-output
-                                                                                                    touch ${ expected-directory }/setup/standard
+                                                                                                    touch ${ expected-directory }/setup/status
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
                                                                                                     standard-output > ${ expected-directory }/application/standard-output
@@ -123,7 +123,7 @@
                                                                                                     mkdir --parents ${ expected-directory }/verification
                                                                                                     touch ${ expected-directory }/verification/standard-error
                                                                                                     touch ${ expected-directory }/verification/standard-output
-                                                                                                    touch ${ expected-directory }/verification/standard
+                                                                                                    touch ${ expected-directory }/verification/status
                                                                                                     mkdir --parents ${ observed-directory }/setup
                                                                                                     if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
                                                                                                     then

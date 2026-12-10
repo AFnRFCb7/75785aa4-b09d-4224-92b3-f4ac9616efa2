@@ -345,7 +345,7 @@
                                                                                                         if type == "pipe" then
                                                                                                             [
                                                                                                                 ''
-                                                                                                                    nohup cat "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" > ${ lib.escapeShellArg source } &
+                                                                                                                    nohup cat "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" >&${ builtins.toString source } &
                                                                                                                 ''
                                                                                                                 ''
                                                                                                                     PID="$!"

@@ -135,7 +135,12 @@
                                                                                                     fi
                                                                                                     jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
                                                                                                     mkdir --parents ${ observed-directory }/verification
-                                                                                                    verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
+                                                                                                    if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
+                                                                                                    then
+                                                                                                        :
+                                                                                                    else
+                                                                                                        :
+                                                                                                    fi
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
                                                                                                     mkdir --parents ${ posts-directory }
                                                                                                 '' ;

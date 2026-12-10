@@ -115,6 +115,7 @@
                                                                                                     mkdir --parents ${ expected-directory }/setup
                                                                                                     touch ${ expected-directory }/setup/standard-error
                                                                                                     touch ${ expected-directory }/setup/standard-output
+                                                                                                    touch ${ expected-directory }/setup/standard
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
                                                                                                     standard-output > ${ expected-directory }/application/standard-output
@@ -122,8 +123,14 @@
                                                                                                     mkdir --parents ${ expected-directory }/verification
                                                                                                     touch ${ expected-directory }/verification/standard-error
                                                                                                     touch ${ expected-directory }/verification/standard-output
+                                                                                                    touch ${ expected-directory }/verification/standard
                                                                                                     mkdir --parents ${ observed-directory }/setup
-                                                                                                    setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
+                                                                                                    if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
+                                                                                                    then
+                                                                                                        echo "$?" > ${ observed-directory }/setup/status
+                                                                                                    else
+                                                                                                        echo "$?" > ${ observed-directory }/setup/status
+                                                                                                    fi
                                                                                                     mkdir --parents ${ observed-directory }/application
                                                                                                     ${ builtins.concatStringsSep "\n" ( lib.mapAttrsToList ( name : value : "export ${ name }=${ lib.escapeShellArg value }" ) runtime.exports ) }
                                                                                                     mkdir --parents ${ unredacted-directory }/application
@@ -134,12 +141,12 @@
                                                                                                         echo "$?" > ${ observed-directory }/application/status
                                                                                                     fi
                                                                                                     jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
-                                                                                                    mkdir --parents ${ observed-directory }/verification
+                                                                                                    mkdir --pareecho "$?" > ${ observed-directory }/verification/statusnts ${ observed-directory }/verification
                                                                                                     if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
                                                                                                     then
-                                                                                                        :
+                                                                                                        echo "$?" > ${ observed-directory }/verification/status
                                                                                                     else
-                                                                                                        :
+                                                                                                        echo "$?" > ${ observed-directory }/verification/status
                                                                                                     fi
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
                                                                                                     mkdir --parents ${ posts-directory }
@@ -170,8 +177,14 @@
                                                                                                     mkdir --parents ${ expected-directory }/post-verification
                                                                                                     touch ${ expected-directory }/post-verification/standard-error
                                                                                                     touch ${ expected-directory }/post-verification/standard-output
+                                                                                                    touch ${ expected-directory }/post-verification/standard
                                                                                                     mkdir --parents ${ observed-directory }/post-verification
-                                                                                                    post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
+                                                                                                    if post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
+                                                                                                    then
+                                                                                                        echo "$?" > ${ observed-directory }/post-verification/status
+                                                                                                    else
+                                                                                                        echo "$?" > ${ observed-directory }/post-verification/status
+                                                                                                    fi
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
                                                                                                 '' ;
                                                                                         }

@@ -177,7 +177,7 @@
                                                                                                     mkdir --parents ${ expected-directory }/post-verification
                                                                                                     touch ${ expected-directory }/post-verification/standard-error
                                                                                                     touch ${ expected-directory }/post-verification/standard-output
-                                                                                                    touch ${ expected-directory }/post-verification/standard
+                                                                                                    touch ${ expected-directory }/post-verification/status
                                                                                                     mkdir --parents ${ observed-directory }/post-verification
                                                                                                     if post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
                                                                                                     then

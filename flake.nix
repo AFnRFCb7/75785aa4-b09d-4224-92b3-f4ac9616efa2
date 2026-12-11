@@ -215,7 +215,7 @@
                                                                                     text = verification.text ;
                                                                                 } ;
                                                                     } ;
-                                                                imports = [ implementation ] ;
+                                                                imports = builtins.concatLists [ [ implementation ] imports ] ;
                                                                 options =
                                                                     {
                                                                         application = lib.mkOption { type = lib.types.package ; } ;

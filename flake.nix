@@ -626,7 +626,7 @@
                                                                             status
                                                                         '' ;
                                                                 } ;
-                                                    imports = [ ( sequential.lib { } ).implementation ] ;
+                                                    imports = [ ( sequential.lib { input = input ; output = output ; } ).implementation ] ;
                                                     options.write-lazy-shell-application = lib.mkOption { type = lib.types.functionTo lib.types.package ; } ;
                                                 } ;
                             in

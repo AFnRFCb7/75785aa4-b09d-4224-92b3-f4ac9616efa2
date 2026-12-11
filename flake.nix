@@ -7,7 +7,7 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , standard-output , status } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { standard-output , status } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         check-directory = "/build/check" ;
                                         expected-directory = "${ check-directory }/expected" ;
@@ -676,7 +676,6 @@
                                                             standard-input = null ;
                                                         }
                                                         {
-                                                            implementation = implementation ;
                                                             standard-output =
                                                                 {
                                                                     input = { arguments = [ "118" ] ; exports = { ALPHA = "$ALPHA" ; } ; } ;

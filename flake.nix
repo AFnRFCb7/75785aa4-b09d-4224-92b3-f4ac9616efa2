@@ -7,7 +7,7 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { status , standard-output } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , standard-output , status } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         check-directory = "/build/check" ;
                                         expected-directory = "${ check-directory }/expected" ;
@@ -115,6 +115,7 @@
                                                                                                     mkdir --parents ${ expected-directory }/setup
                                                                                                     touch ${ expected-directory }/setup/standard-error
                                                                                                     touch ${ expected-directory }/setup/standard-output
+                                                                                                    echo 0 > ${ expected-directory }/setup/status
                                                                                                     echo 0 > ${ expected-directory }/setup/status
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
@@ -675,6 +676,7 @@
                                                             standard-input = null ;
                                                         }
                                                         {
+                                                            implementation = implementation ;
                                                             standard-output =
                                                                 {
                                                                     input = { arguments = [ "118" ] ; exports = { ALPHA = "$ALPHA" ; } ; } ;

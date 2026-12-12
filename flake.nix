@@ -473,7 +473,8 @@
                                                                                                         else if type == "read-only-bind-directory" || type == "read-only-bind-file" then [ "--ro-bind" source "/mounts/${ name }" ]
                                                                                                         else if type == "read-write-bind-directory" || type == "read-write-bind-file" then [ "--bind" source "/mounts/${ name }" ]
                                                                                                         else builtins.throw ( builtins.toJSON { code = 7933966189297445 ; name = name ; source = source ; type = type ; } ) ;
-                                                                                                in builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mapper mounts ) ) ;
+                                                                                                sequential = [ "--bind" config.sequential.directory config.sequential.directory ];
+                                                                                                in builtins.concatLists ( builtins.attrValues (builtins.mapAttrs mapper mounts) ) ++ sequential ;
                                                                                         name = "user-environment" ;
                                                                                         runScript = "application" ;
                                                                                         targetPkgs =

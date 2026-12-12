@@ -283,6 +283,7 @@
                                                                         [
                                                                             pkgs.coreutils
                                                                             pkgs.jq
+                                                                            config.sequential.packages.use
                                                                             (
                                                                                 pkgs.writeShellApplication
                                                                                     {

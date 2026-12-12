@@ -141,7 +141,13 @@
                                                                                                     else
                                                                                                         echo "$?" > ${ observed-directory }/application/status
                                                                                                     fi
-                                                                                                    jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
+                                                                                                    if ! jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
+                                                                                                    then
+                                                                                                        echo jq problem >&2
+                                                                                                        echo "Application standard output:" >&2
+                                                                                                        cat ${ unredacted-directory }/application/standard-output
+                                                                                                        exit 9
+                                                                                                    fi
                                                                                                     mkdir --parents ${ observed-directory }/verification
                                                                                                     if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
                                                                                                     then

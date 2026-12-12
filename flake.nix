@@ -76,36 +76,12 @@
                                                                                 (
                                                                                     pkgs.writeShellApplication
                                                                                         {
-                                                                                            name = "check" ;
+                                                                                            name = "application" ;
                                                                                             runtimeInputs =
                                                                                                 [
                                                                                                     config.application
-                                                                                                    config.verification
                                                                                                     pkgs.coreutils
                                                                                                     pkgs.diffutils
-                                                                                                    pkgs.jq
-                                                                                                    (
-                                                                                                        if output then
-                                                                                                            pkgs.writeShellApplication
-                                                                                                                {
-                                                                                                                    name = "standard-output" ;
-                                                                                                                    runtimeInputs = [ pkgs.jq ] ;
-                                                                                                                    text =
-                                                                                                                        ''
-                                                                                                                            jq --sort-keys '.' ${ builtins.toFile "standard-output.json" ( builtins.toJSON standard-output ) }
-                                                                                                                        '' ;
-                                                                                                                }
-                                                                                                        else
-                                                                                                            pkgs.writeShellApplication
-                                                                                                                {
-                                                                                                                    name = "standard-output" ;
-                                                                                                                    runtimeInputs = [ pkgs.coreutils ] ;
-                                                                                                                    text =
-                                                                                                                        ''
-                                                                                                                            cat ${ builtins.toFile "standard-output" standard-output }
-                                                                                                                        '' ;
-                                                                                                                }
-                                                                                                    )
                                                                                                 ] ;
                                                                                             text =
                                                                                                 ''
@@ -118,29 +94,13 @@
                                                                                                     else
                                                                                                         echo "$?" > ${ observed-directory }/application/status
                                                                                                     fi
-                                                                                                    if ! jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
-                                                                                                    then
-                                                                                                        echo jq problem >&2
-                                                                                                        echo "Application standard output:" >&2
-                                                                                                        cat ${ unredacted-directory }/application/standard-output
-                                                                                                        exit 9
-                                                                                                    fi
-                                                                                                    mkdir --parents ${ observed-directory }/verification
-                                                                                                    if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/verification/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/verification/status
-                                                                                                    fi
-                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
-                                                                                                    mkdir --parents ${ posts-directory }
                                                                                                 '' ;
                                                                                         }
                                                                                 )
                                                                                 (
                                                                                     pkgs.writeShellApplication
                                                                                         {
-                                                                                            name = "post-check" ;
+                                                                                            name = "post-verification" ;
                                                                                             runtimeInputs =
                                                                                                 [
                                                                                                     config.post-verification
@@ -192,14 +152,7 @@
                                                                                                     touch ${ expected-directory }/setup/standard-output
                                                                                                     echo 0 > ${ expected-directory }/setup/status
                                                                                                     echo 0 > ${ expected-directory }/setup/status
-                                                                                                    mkdir --parents ${ expected-directory }/application
-                                                                                                    touch ${ expected-directory }/application/standard-error
-                                                                                                    standard-output > ${ expected-directory }/application/standard-output
                                                                                                     echo ${ builtins.toString status } > ${ expected-directory }/application/status
-                                                                                                    mkdir --parents ${ expected-directory }/verification
-                                                                                                    touch ${ expected-directory }/verification/standard-error
-                                                                                                    touch ${ expected-directory }/verification/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/verification/status
                                                                                                     mkdir --parents ${ observed-directory }/setup
                                                                                                     if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
                                                                                                     then
@@ -208,6 +161,67 @@
                                                                                                         echo "$?" > ${ observed-directory }/setup/status
                                                                                                     fi
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                '' ;
+                                                                                        }
+                                                                                )
+                                                                                (
+                                                                                    pkgs.writeShellApplication
+                                                                                        {
+                                                                                            name = "verification" ;
+                                                                                            runtimeInputs =
+                                                                                                [
+                                                                                                    config.verification
+                                                                                                    pkgs.coreutils
+                                                                                                    pkgs.diffutils
+                                                                                                    pkgs.jq
+                                                                                                    (
+                                                                                                        if output then
+                                                                                                            pkgs.writeShellApplication
+                                                                                                                {
+                                                                                                                    name = "standard-output" ;
+                                                                                                                    runtimeInputs = [ pkgs.jq ] ;
+                                                                                                                    text =
+                                                                                                                        ''
+                                                                                                                            jq --sort-keys '.' ${ builtins.toFile "standard-output.json" ( builtins.toJSON standard-output ) }
+                                                                                                                        '' ;
+                                                                                                                }
+                                                                                                        else
+                                                                                                            pkgs.writeShellApplication
+                                                                                                                {
+                                                                                                                    name = "standard-output" ;
+                                                                                                                    runtimeInputs = [ pkgs.coreutils ] ;
+                                                                                                                    text =
+                                                                                                                        ''
+                                                                                                                            cat ${ builtins.toFile "standard-output" standard-output }
+                                                                                                                        '' ;
+                                                                                                                }
+                                                                                                    )
+                                                                                                ] ;
+                                                                                            text =
+                                                                                                ''
+                                                                                                    mkdir --parents ${ expected-directory }/application
+                                                                                                    touch ${ expected-directory }/application/standard-error
+                                                                                                    standard-output > ${ expected-directory }/application/standard-output
+                                                                                                    mkdir --parents ${ expected-directory }/verification
+                                                                                                    touch ${ expected-directory }/verification/standard-error
+                                                                                                    touch ${ expected-directory }/verification/standard-output
+                                                                                                    echo 0 > ${ expected-directory }/verification/status
+                                                                                                    if ! jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
+                                                                                                    then
+                                                                                                        echo jq problem >&2
+                                                                                                        echo "Application standard output:" >&2
+                                                                                                        cat ${ unredacted-directory }/application/standard-output
+                                                                                                        exit 9
+                                                                                                    fi
+                                                                                                    mkdir --parents ${ observed-directory }/verification
+                                                                                                    if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
+                                                                                                    then
+                                                                                                        echo "$?" > ${ observed-directory }/verification/status
+                                                                                                    else
+                                                                                                        echo "$?" > ${ observed-directory }/verification/status
+                                                                                                    fi
+                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                    mkdir --parents ${ posts-directory }
                                                                                                 '' ;
                                                                                         }
                                                                                 )
@@ -249,8 +263,9 @@
                                                         ''
                                                             client.wait_for_unit("multi-user.target")
                                                             client.succeed("setup")
-                                                            client.succeed("check")
-                                                            client.succeed("post-check")
+                                                            client.succeed("application")
+                                                            client.succeed("verification")
+                                                            client.succeed("post-verification")
                                                         '' ;
                                                 } ;
                             implementation =

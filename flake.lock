@@ -7,11 +7,11 @@
     },
     "sequential": {
       "locked": {
-        "lastModified": 1797034825,
-        "narHash": "sha256-BbJz3uchJ/ZO5O92VFd/Ed/fkWdJAIUXCmTs73BrYaE=",
+        "lastModified": 1797087398,
+        "narHash": "sha256-8qXGtQuBeEaamOnVZhKem6puq2bFGFMct0GAk3yWvB0=",
         "owner": "AFnRFCb7",
         "repo": "404a4e0b-3126-4dcc-a59b-5590bc5917f6",
-        "rev": "84332752f0e0d124fe424fee9707e1af92805c3e",
+        "rev": "6fe514ebb3268c339b32a0a075d1b008609bda24",
         "type": "github"
       },
       "original": {

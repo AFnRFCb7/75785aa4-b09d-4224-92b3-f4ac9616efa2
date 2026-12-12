@@ -151,8 +151,6 @@
                                                                                                     touch ${ expected-directory }/setup/standard-error
                                                                                                     touch ${ expected-directory }/setup/standard-output
                                                                                                     echo 0 > ${ expected-directory }/setup/status
-                                                                                                    echo 0 > ${ expected-directory }/setup/status
-                                                                                                    echo ${ builtins.toString status } > ${ expected-directory }/application/status
                                                                                                     mkdir --parents ${ observed-directory }/setup
                                                                                                     if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
                                                                                                     then
@@ -202,6 +200,7 @@
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
                                                                                                     standard-output > ${ expected-directory }/application/standard-output
+                                                                                                    echo ${ builtins.toString status } > ${ expected-directory }/application/status
                                                                                                     mkdir --parents ${ expected-directory }/verification
                                                                                                     touch ${ expected-directory }/verification/standard-error
                                                                                                     touch ${ expected-directory }/verification/standard-output

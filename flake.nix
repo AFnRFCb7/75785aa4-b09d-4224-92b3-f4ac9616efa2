@@ -80,8 +80,6 @@
                                                                                             runtimeInputs =
                                                                                                 [
                                                                                                     config.application
-                                                                                                    config.setup
-                                                                                                    config.sequential.packages.setup
                                                                                                     config.verification
                                                                                                     pkgs.coreutils
                                                                                                     pkgs.diffutils
@@ -111,27 +109,6 @@
                                                                                                 ] ;
                                                                                             text =
                                                                                                 ''
-                                                                                                    sequential
-                                                                                                    mkdir --parents ${ expected-directory }/setup
-                                                                                                    touch ${ expected-directory }/setup/standard-error
-                                                                                                    touch ${ expected-directory }/setup/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/setup/status
-                                                                                                    echo 0 > ${ expected-directory }/setup/status
-                                                                                                    mkdir --parents ${ expected-directory }/application
-                                                                                                    touch ${ expected-directory }/application/standard-error
-                                                                                                    standard-output > ${ expected-directory }/application/standard-output
-                                                                                                    echo ${ builtins.toString status } > ${ expected-directory }/application/status
-                                                                                                    mkdir --parents ${ expected-directory }/verification
-                                                                                                    touch ${ expected-directory }/verification/standard-error
-                                                                                                    touch ${ expected-directory }/verification/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/verification/status
-                                                                                                    mkdir --parents ${ observed-directory }/setup
-                                                                                                    if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/setup/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/setup/status
-                                                                                                    fi
                                                                                                     mkdir --parents ${ observed-directory }/application
                                                                                                     ${ builtins.concatStringsSep "\n" ( lib.mapAttrsToList ( name : value : "export ${ name }=${ lib.escapeShellArg value }" ) runtime.exports ) }
                                                                                                     mkdir --parents ${ unredacted-directory }/application
@@ -196,6 +173,44 @@
                                                                                                 '' ;
                                                                                         }
                                                                                 )
+                                                                                (
+                                                                                    pkgs.writeShellApplication
+                                                                                        {
+                                                                                            name = "setup" ;
+                                                                                            runtimeInputs =
+                                                                                                [
+                                                                                                    config.setup
+                                                                                                    config.sequential.packages.setup
+                                                                                                    pkgs.coreutils
+                                                                                                    pkgs.diffutils
+                                                                                                ] ;
+                                                                                            text =
+                                                                                                ''
+                                                                                                    sequential
+                                                                                                    mkdir --parents ${ expected-directory }/setup
+                                                                                                    touch ${ expected-directory }/setup/standard-error
+                                                                                                    touch ${ expected-directory }/setup/standard-output
+                                                                                                    echo 0 > ${ expected-directory }/setup/status
+                                                                                                    echo 0 > ${ expected-directory }/setup/status
+                                                                                                    mkdir --parents ${ expected-directory }/application
+                                                                                                    touch ${ expected-directory }/application/standard-error
+                                                                                                    standard-output > ${ expected-directory }/application/standard-output
+                                                                                                    echo ${ builtins.toString status } > ${ expected-directory }/application/status
+                                                                                                    mkdir --parents ${ expected-directory }/verification
+                                                                                                    touch ${ expected-directory }/verification/standard-error
+                                                                                                    touch ${ expected-directory }/verification/standard-output
+                                                                                                    echo 0 > ${ expected-directory }/verification/status
+                                                                                                    mkdir --parents ${ observed-directory }/setup
+                                                                                                    if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
+                                                                                                    then
+                                                                                                        echo "$?" > ${ observed-directory }/setup/status
+                                                                                                    else
+                                                                                                        echo "$?" > ${ observed-directory }/setup/status
+                                                                                                    fi
+                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                '' ;
+                                                                                        }
+                                                                                )
                                                                             ] ;
                                                                         post-verification =
                                                                             pkgs.writeShellApplication
@@ -233,6 +248,7 @@
                                                     testScript =
                                                         ''
                                                             client.wait_for_unit("multi-user.target")
+                                                            client.succeed("setup")
                                                             client.succeed("check")
                                                             client.succeed("post-check")
                                                         '' ;

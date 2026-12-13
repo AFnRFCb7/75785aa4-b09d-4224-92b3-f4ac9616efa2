@@ -664,6 +664,7 @@
                                                                             status
                                                                         '' ;
                                                                 } ;
+                                                    key = "4472958743678946" ;
                                                     imports = [ ( sequential.lib { input = input ; output = output ; } ).implementation ] ;
                                                     options.write-lazy-shell-application = lib.mkOption { type = lib.types.functionTo lib.types.package ; } ;
                                                 } ;

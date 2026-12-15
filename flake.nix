@@ -7,14 +7,13 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , standard-output , status } : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization , runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         check-directory = "/build/check" ;
                                         expected-directory = "${ check-directory }/expected" ;
                                         observed-directory = "${ check-directory }/observed" ;
                                         post-directory = index : "${ posts-directory }/${ builtins.toString index }" ;
                                         posts-directory = "${ check-directory }/posts" ;
-                                        unredacted-directory = "${ check-directory }/unredacted" ;
                                         in
                                             runNixOSTest
                                                 {
@@ -87,8 +86,7 @@
                                                                                                 ''
                                                                                                     mkdir --parents ${ observed-directory }/application
                                                                                                     ${ builtins.concatStringsSep "\n" ( lib.mapAttrsToList ( name : value : "export ${ name }=${ lib.escapeShellArg value }" ) runtime.exports ) }
-                                                                                                    mkdir --parents ${ unredacted-directory }/application
-                                                                                                    if application ${ lib.escapeShellArgs runtime.arguments } ${ if builtins.typeOf runtime.standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime.standard-input ) }" } > ${ unredacted-directory }/application/standard-output 2> ${ observed-directory }/application/standard-error
+                                                                                                    if application ${ lib.escapeShellArgs runtime.arguments } ${ if builtins.typeOf runtime.standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime.standard-input ) }" } > ${ observed-directory }/application/standard-output 2> ${ observed-directory }/application/standard-error
                                                                                                     then
                                                                                                         echo "$?" > ${ observed-directory }/application/status
                                                                                                     else
@@ -199,19 +197,12 @@
                                                                                                 ''
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
-                                                                                                    standard-output > ${ expected-directory }/application/standard-output
+                                                                                                    touch ${ expected-directory }/application/standard-output
                                                                                                     echo ${ builtins.toString status } > ${ expected-directory }/application/status
                                                                                                     mkdir --parents ${ expected-directory }/verification
                                                                                                     touch ${ expected-directory }/verification/standard-error
                                                                                                     touch ${ expected-directory }/verification/standard-output
                                                                                                     echo 0 > ${ expected-directory }/verification/status
-                                                                                                    if ! jq 'del(.input.timestamp, .output.timestamp)' ${ unredacted-directory }/application/standard-output > ${ observed-directory }/application/standard-output
-                                                                                                    then
-                                                                                                        echo jq problem >&2
-                                                                                                        echo "Application standard output:" >&2
-                                                                                                        cat ${ unredacted-directory }/application/standard-output
-                                                                                                        exit 9
-                                                                                                    fi
                                                                                                     mkdir --parents ${ observed-directory }/verification
                                                                                                     if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
                                                                                                     then
@@ -220,6 +211,40 @@
                                                                                                         echo "$?" > ${ observed-directory }/verification/status
                                                                                                     fi
                                                                                                     diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                    ###
+                                                                                                    SEQUENTIAL=0000000000000001
+                                                                                                    HOST_DIRECTORY=/tmp/2273272985272428/$SEQUENTIAL/
+                                                                                                    # HOST_DIRECTORY=/tmp/2273272985272428/$SEQUENTIAL/channels/${ name }/mount
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "$HOST_DIRECTORY/channels/${ name }/mount" ]] ; then echo no ${ name } expected directory ; exit 9 ;'' ) expected ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "$HOST_DIRECTORY/channels/${ name }/mount" ]] ; then echo no ${ name } normalization directory ; exit 9 ;'' ) normalization ) ) }
+                                                                                                    find "$HOST_DIRECTORY/channels" -mindepth 2 -maxdepth 2 -type f -name mount | sort | while read -r FILE
+                                                                                                    do
+                                                                                                        DIR="$( dirname "$FILE" )"
+                                                                                                        BASE="$( basename "$DIR" )"
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/mount" ; fi'' ) expected ) ) }
+                                                                                                        if [[ ! -f "${ expected-directory }/channels/${ name }/mount" ]]
+                                                                                                        then
+                                                                                                            mkdir --parents "${ expected-directory }/channels/${ name }"
+                                                                                                            touch "$EXPECTED/channels/${ name }/mount"
+                                                                                                        fi
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels" ; ${ value } "$FILE" > "${ observed-directory }/channels/mount" ; fi'' ) normalization ) ) }
+                                                                                                        if [[ ! -f "${ observed-directory }/channels/${ name }/mount" ]]
+                                                                                                        then
+                                                                                                            mkdir --parents "${ observed-directory }/channels/${ name }"
+                                                                                                            cat "$FILE" > "${ observed-directory }/channels/${ name }/mount"
+                                                                                                        fi
+                                                                                                    done
+                                                                                                    if ! diff --recursive --unified "${ expected-directory }" "${ observed-directory }"
+                                                                                                    then
+                                                                                                        find "$HOST_DIRECTORY/channels" -type f | while read -r FILE
+                                                                                                        do
+                                                                                                            echo
+                                                                                                            echo "$FILE" >&2
+                                                                                                            od --address-radix=none --format=x1c "$FILE"
+                                                                                                        done
+                                                                                                        exit 9
+                                                                                                    fi
+                                                                                                    ###
                                                                                                     mkdir --parents ${ posts-directory }
                                                                                                 '' ;
                                                                                         }
@@ -275,7 +300,7 @@
                                             with identified ;
                                                 {
                                                     config.write-lazy-shell-application =
-                                                        { exports , mounts , input , name , output , posts , runtime-inputs , text } :
+                                                        { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
                                                                     name = name ;
@@ -340,53 +365,66 @@
                                                                                         runtimeInputs = [ pkgs.coreutils ] ;
                                                                                         text =
                                                                                             let
-                                                                                                mapper =
-                                                                                                    name : { source , type } :
-                                                                                                        if type == "pipe" then
-                                                                                                            [
-                                                                                                                ''
-                                                                                                                    mkdir --parents "$HOST_DIRECTORY/mounts/${ type }/${ name }"
-                                                                                                                ''
-                                                                                                                ''
-                                                                                                                    mkfifo "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
-                                                                                                                ''
-                                                                                                            ]
-                                                                                                        else if type == "read-only-bind-directory" || type == "read-write-bind-directory" then
-                                                                                                            [
-                                                                                                                ''
-                                                                                                                    mkdir --parents "${ source }"
-                                                                                                                ''
-                                                                                                            ]
-                                                                                                        else if type == "read-only-bind-file" || type == "read-write-bind-file" then
-                                                                                                            [
-                                                                                                                ''
-                                                                                                                    DIRECTORY="$( dirname "${ source }" )"
-                                                                                                                ''
-                                                                                                                ''
-                                                                                                                    mkdir --parents "$DIRECTORY"
-                                                                                                                ''
-                                                                                                                ''
-                                                                                                                    touch "${ source }"
-                                                                                                                ''
-                                                                                                            ]
-                                                                                                        else if type == "temporary-directory" then
-                                                                                                            [
-                                                                                                                ''
-                                                                                                                    mkdir --parents "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
-                                                                                                                ''
-                                                                                                            ]
-                                                                                                        else if type == "temporary-file" then
-                                                                                                            [
-                                                                                                                ''
-                                                                                                                    mkdir --parents "$HOST_DIRECTORY/mounts/${ type }/${ name }"
-                                                                                                                ''
-                                                                                                                ''
-                                                                                                                    touch "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
-                                                                                                                ''
-                                                                                                            ]
-                                                                                                        else if type == "memory" then [ ]
-                                                                                                        else builtins.throw ( builtins.toJSON { code = 3168899631725869 ; name = name ; source = source ; type = type ; } ) ;
-                                                                                                in builtins.concatStringsSep "\n" ( builtins.concatLists [ [ '': "${ "$" }{HOST_DIRECTORY?:HOST_DIRECTORY must be exported}"'' ''mkdir --parents "$HOST_DIRECTORY/mounts"'' ] ( builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mapper mounts ) ) ) ] ) ;
+                                                                                                mappers =
+                                                                                                    {
+                                                                                                        channels =
+                                                                                                            name :
+                                                                                                                [
+                                                                                                                    ''
+                                                                                                                        mkdir --parents "$HOST_DIRECTORY/channels/${ name }"
+                                                                                                                    ''
+                                                                                                                    ''
+                                                                                                                        touch "$HOST_DIRECTORY/channels/${ name }/mount"
+                                                                                                                    ''
+                                                                                                                ] ;
+                                                                                                        mounts =
+                                                                                                            name : { source , type } :
+                                                                                                                if type == "pipe" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "$HOST_DIRECTORY/mounts/${ type }/${ name }"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            mkfifo "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else if type == "read-only-bind-directory" || type == "read-write-bind-directory" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "${ source }"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else if type == "read-only-bind-file" || type == "read-write-bind-file" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            DIRECTORY="$( dirname "${ source }" )"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "$DIRECTORY"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            touch "${ source }"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else if type == "temporary-directory" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else if type == "temporary-file" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "$HOST_DIRECTORY/mounts/${ type }/${ name }"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            touch "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else if type == "memory" then [ ]
+                                                                                                                else builtins.throw ( builtins.toJSON { code = 3168899631725869 ; name = name ; source = source ; type = type ; } ) ;
+                                                                                                    } ;
+                                                                                                in builtins.concatStringsSep "\n" ( builtins.concatLists [ [ '': "${ "$" }{HOST_DIRECTORY?:HOST_DIRECTORY must be exported}"'' ''mkdir --parents "$HOST_DIRECTORY/mounts"'' ] ( builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mappers.mounts mounts ) ) ) ( builtins.concatLists ( builtins.map mappers.channels channels ) ) ] ) ;
                                                                                     }
                                                                             )
                                                                             (
@@ -417,38 +455,6 @@
                                                                             (
                                                                                 pkgs.writeShellApplication
                                                                                     {
-                                                                                        name = "standard-error" ;
-                                                                                        runtimeInputs = [ pkgs.jq ] ;
-                                                                                        text =
-                                                                                            if output then ""
-                                                                                            else
-                                                                                                ''
-                                                                                                    : "${ "$" }{STANDARD_OUTPUT_FILE:?STANDARD_OUTPUT_FILE must be exported}"
-                                                                                                    jq --raw-output '.output["standard-error"]' "$STANDARD_OUTPUT_FILE"
-                                                                                                '' ;
-                                                                                        }
-                                                                            )
-                                                                            (
-                                                                                pkgs.writeShellApplication
-                                                                                    {
-                                                                                        name = "standard-output" ;
-                                                                                        runtimeInputs = [ pkgs.jq ] ;
-                                                                                        text =
-                                                                                            if output then
-                                                                                                ''
-                                                                                                    : "${ "$" }{STANDARD_OUTPUT_FILE:?STANDARD_OUTPUT_FILE must be exported}"
-                                                                                                    jq '.' "$STANDARD_OUTPUT_FILE"
-                                                                                                ''
-                                                                                            else
-                                                                                                ''
-                                                                                                    : "${ "$" }{STANDARD_OUTPUT_FILE:?STANDARD_OUTPUT_FILE must be exported}"
-                                                                                                    jq --raw-output '.output["standard-output"]' "$STANDARD_OUTPUT_FILE"
-                                                                                                '' ;
-                                                                                        }
-                                                                            )
-                                                                            (
-                                                                                pkgs.writeShellApplication
-                                                                                    {
                                                                                         name = "status" ;
                                                                                         runtimeInputs = [ pkgs.jq ] ;
                                                                                         text =
@@ -464,17 +470,21 @@
                                                                                     {
                                                                                         extraBwrapArgs =
                                                                                             let
-                                                                                                mapper =
-                                                                                                    name : { source , type } :
-                                                                                                        if type == "memory" then [ "--tmpfs" "/mounts/${ name }" ]
-                                                                                                        else if type == "pipe" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
-                                                                                                        else if type == "temporary-directory" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
-                                                                                                        else if type == "temporary-file" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
-                                                                                                        else if type == "read-only-bind-directory" || type == "read-only-bind-file" then [ "--ro-bind" source "/mounts/${ name }" ]
-                                                                                                        else if type == "read-write-bind-directory" || type == "read-write-bind-file" then [ "--bind" source "/mounts/${ name }" ]
-                                                                                                        else builtins.throw ( builtins.toJSON { code = 7933966189297445 ; name = name ; source = source ; type = type ; } ) ;
+                                                                                                mappers =
+                                                                                                    {
+                                                                                                        channels = name : [ "--bind" "$HOST_DIRECTORY/channels/${ name }/mount" "/channels/${ name }" ] ;
+                                                                                                        mounts =
+                                                                                                            name : { source , type } :
+                                                                                                                if type == "memory" then [ "--tmpfs" "/mounts/${ name }" ]
+                                                                                                                else if type == "pipe" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
+                                                                                                                else if type == "temporary-directory" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
+                                                                                                                else if type == "temporary-file" then [ "--bind" "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" "/mounts/${ name }" ]
+                                                                                                                else if type == "read-only-bind-directory" || type == "read-only-bind-file" then [ "--ro-bind" source "/mounts/${ name }" ]
+                                                                                                                else if type == "read-write-bind-directory" || type == "read-write-bind-file" then [ "--bind" source "/mounts/${ name }" ]
+                                                                                                                else builtins.throw ( builtins.toJSON { code = 7933966189297445 ; name = name ; source = source ; type = type ; } ) ;
+                                                                                                    } ;
                                                                                                 sequential = [ "--bind" config.sequential.directory config.sequential.directory ];
-                                                                                                in builtins.concatLists ( builtins.attrValues (builtins.mapAttrs mapper mounts) ) ++ sequential ;
+                                                                                                in ( builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mappers.mounts mounts ) ) ) ++ ( builtins.concatLists ( builtins.map mappers.channels channels ) ) ++ sequential ;
                                                                                         name = "user-environment" ;
                                                                                         runScript = "application" ;
                                                                                         targetPkgs =
@@ -724,6 +734,8 @@
                                                             status = 0 ;
                                                         }
                                                         {
+                                                            expected = { } ;
+                                                            normalization = { } ;
                                                             runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
                                                             text =
                                                                 ''

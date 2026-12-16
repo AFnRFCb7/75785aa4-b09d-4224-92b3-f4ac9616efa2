@@ -9,7 +9,8 @@
                             check =
                                 system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization , runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
-                                        channels-directory = "${ check-directory }/channels" ;
+                                        archive-directory = "${ check-directory }/archive" ;
+                                        channels-directory = "${ archive-directory }/channels" ;
                                         channels-flag = "${ check-directory }/channels.FLAG" ;
                                         check-directory = "/build/check" ;
                                         host-directory = "/tmp/2273272985272428/0000000000000000" ;
@@ -138,7 +139,7 @@
                                                                                             text =
                                                                                                 ''
                                                                                                     ${ builtins.concatStringsSep "\n" ( builtins.genList ( index : ''while [[ ! -d ${ host-directory }/posts/${ builtins.toString index } ]] ; do sleep 1s ; done '' ) ( builtins.length posts ) ) }
-                                                                                                    cp --recursive ${ host-directory }/channels ${ channels-directory }
+                                                                                                    cp --recursive ${ host-directory } ${ archive-directory }
                                                                                                     touch ${ channels-flag }
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
@@ -168,7 +169,7 @@
                                                                                                             mkdir --parents "${ expected-directory }/channels/$BASE"
                                                                                                             touch "${ expected-directory }/channels/$BASE/mount"
                                                                                                         fi
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/${ name }" ; ${ value } "$FILE" > "${ observed-directory }/channels/${ name }/mount" ; fi'' ) normalization ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { value , runtime-inputs } : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/${ name }" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE" > "${ observed-directory }/channels/${ name }/mount" ; fi'' ) normalization ) ) }
                                                                                                         if [[ ! -f "${ observed-directory }/channels/$BASE/mount" ]]
                                                                                                         then
                                                                                                             mkdir --parents "${ observed-directory }/channels/$BASE"

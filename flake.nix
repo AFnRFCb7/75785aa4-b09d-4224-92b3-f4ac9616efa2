@@ -336,20 +336,57 @@
                                                                                                     {
                                                                                                         channels =
                                                                                                             name :
-                                                                                                                [
-                                                                                                                    ''
-                                                                                                                        mkdir --parents "$HOST_DIRECTORY/channels/${ name }/standard-error"
-                                                                                                                    ''
-                                                                                                                    ''
-                                                                                                                        touch "$HOST_DIRECTORY/channels/${ name }/standard-error/mount"
-                                                                                                                    ''
-                                                                                                                    ''
-                                                                                                                        mkdir --parents "$HOST_DIRECTORY/channels/${ name }/standard-output"
-                                                                                                                    ''
-                                                                                                                    ''
-                                                                                                                        touch "$HOST_DIRECTORY/channels/${ name }/standard-output/mount"
-                                                                                                                    ''
-                                                                                                                ] ;
+                                                                                                                if builtins.typeOf name == "set" then
+                                                                                                                    let
+                                                                                                                        name_ = name.name ;
+                                                                                                                        standard-error = name.standard-error or null ;
+                                                                                                                        standard-output = name.standard-output or null ;
+                                                                                                                        in
+                                                                                                                            builtins.concatLists
+                                                                                                                                [
+                                                                                                                                    (
+                                                                                                                                        if builtins.typeOf standard-error == "null" then [ ]
+                                                                                                                                        else if builtins.typeOf standard-error == "bool" then
+                                                                                                                                            [
+                                                                                                                                                ''
+                                                                                                                                                    mkdir --parents "$HOST_DIRECTORY/channels/${ name_ }/standard-error"
+                                                                                                                                                ''
+                                                                                                                                                ''
+                                                                                                                                                    mkfifo "$HOST_DIRECTORY/channels/${ name_ }/standard-error/mount"
+                                                                                                                                                ''
+                                                                                                                                            ]
+                                                                                                                                        else builtins.throw ( builtins.toJSON { code = "4626453833941841" ; type = builtins.typeOf standard-error ; } )
+                                                                                                                                    )
+                                                                                                                                    (
+                                                                                                                                        if builtins.typeOf standard-output == "null" then [ ]
+                                                                                                                                        else if builtins.typeOf standard-output == "bool" then
+                                                                                                                                            [
+                                                                                                                                                ''
+                                                                                                                                                    mkdir --parents "$HOST_DIRECTORY/channels/${ name_ }/standard-output"
+                                                                                                                                                ''
+                                                                                                                                                ''
+                                                                                                                                                    mkfifo "$HOST_DIRECTORY/channels/${ name_ }/standard-output/mount"
+                                                                                                                                                ''
+                                                                                                                                            ]
+                                                                                                                                        else builtins.throw ( builtins.toJSON { code = "4626453833941841" ; type = builtins.typeOf standard-output ; } )
+                                                                                                                                    )
+                                                                                                                                ]
+                                                                                                                else if builtins.typeOf name == "string" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "$HOST_DIRECTORY/channels/${ name }/standard-error"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            touch "$HOST_DIRECTORY/channels/${ name }/standard-error/mount"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            mkdir --parents "$HOST_DIRECTORY/channels/${ name }/standard-output"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            touch "$HOST_DIRECTORY/channels/${ name }/standard-output/mount"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else builtins.throw ( builtins.toJSON { code = "4393428963957275" ; type = builtins.typeOf name ; } ) ;
                                                                                                         mounts =
                                                                                                             name : { source , type } :
                                                                                                                 if type == "pipe" then
@@ -397,7 +434,7 @@
                                                                                                                 else if type == "memory" then [ ]
                                                                                                                 else builtins.throw ( builtins.toJSON { code = 3168899631725869 ; name = name ; source = source ; type = type ; } ) ;
                                                                                                     } ;
-                                                                                                in builtins.concatStringsSep "\n" ( builtins.concatLists [ [ '': "${ "$" }{HOST_DIRECTORY?:HOST_DIRECTORY must be exported}"'' ''mkdir --parents "$HOST_DIRECTORY/mounts"'' ] ( builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mappers.mounts mounts ) ) ) ( builtins.concatLists ( builtins.map mappers.channels channels ) ) ] ) ;
+                                                                                                in builtins.concatStringsSep "\n" ( builtins.concatLists [ [ '': "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"'' ''mkdir --parents "$HOST_DIRECTORY/mounts"'' ] ( builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mappers.mounts mounts ) ) ) ( builtins.concatLists ( builtins.map mappers.channels channels ) ) ] ) ;
                                                                                     }
                                                                             )
                                                                             (
@@ -407,22 +444,88 @@
                                                                                         runtimeInputs = [ pkgs.coreutils ] ;
                                                                                         text =
                                                                                             let
-                                                                                                mapper =
-                                                                                                    name : { source , type } :
-                                                                                                        if type == "pipe" then
-                                                                                                            [
-                                                                                                                ''
-                                                                                                                    nohup cat "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" >&${ builtins.toString source } &
-                                                                                                                ''
-                                                                                                                ''
-                                                                                                                    PID="$!"
-                                                                                                                ''
-                                                                                                                ''
-                                                                                                                    echo "$PID" >> "$HOST_DIRECTORY/pipes"
-                                                                                                                ''
-                                                                                                            ]
-                                                                                                        else [ ] ;
-                                                                                                in builtins.concatStringsSep "\n" ( builtins.concatLists [ [ '': "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"'' ''mkdir --parents "$HOST_DIRECTORY"'' ] ( builtins.concatLists ( builtins.attrValues ( builtins.mapAttrs mapper mounts ) ) ) ] ) ;
+                                                                                                mappers =
+                                                                                                    {
+                                                                                                        channels =
+                                                                                                            name :
+                                                                                                                if builtins.typeOf name == "set" then
+                                                                                                                    let
+                                                                                                                        name_ = name.name ;
+                                                                                                                        standard-error = name.standard-error or null ;
+                                                                                                                        standard-output = name.standard-output or null ;
+                                                                                                                        in
+                                                                                                                            builtins.concatLists
+                                                                                                                                [
+                                                                                                                                    (
+                                                                                                                                         if builtins.typeOf standard-error == "null" then [ ]
+                                                                                                                                         else if builtins.typeOf standard-error == "bool" then
+                                                                                                                                             [
+                                                                                                                                                 ''
+                                                                                                                                                     nohup cat "$HOST_DIRECTORY/channels/${ name_ }/standard-error/mount" >&2 &
+                                                                                                                                                 ''
+                                                                                                                                                 ''
+                                                                                                                                                     PID="$!"
+                                                                                                                                                 ''
+                                                                                                                                                 ''
+                                                                                                                                                     echo "$PID" >> "$HOST_DIRECTORY/pipes"
+                                                                                                                                                 ''
+                                                                                                                                             ]
+                                                                                                                                         else builtins.throw ( builtins.toJSON { code = "8224238561365595" ; name = name_ ; type = builtins.typeOf standard-error ; } )
+                                                                                                                                    )
+                                                                                                                                    (
+                                                                                                                                        if builtins.typeOf standard-output == "null" then [ ]
+                                                                                                                                        else if builtins.typeOf standard-output == "bool" then
+                                                                                                                                            [
+                                                                                                                                                ''
+                                                                                                                                                    nohup cat "$HOST_DIRECTORY/channels/${ name_ }/standard-output/mount" >&1 &
+                                                                                                                                                ''
+                                                                                                                                                ''
+                                                                                                                                                    PID="$!"
+                                                                                                                                                ''
+                                                                                                                                                ''
+                                                                                                                                                    echo "$PID" >> "$HOST_DIRECTORY/pipes"
+                                                                                                                                                ''
+                                                                                                                                            ]
+                                                                                                                                        else builtins.throw ( builtins.toJSON { code = "3365871957158194" ; name = name_ ; type = builtins.typeOf standard-output ; } )
+                                                                                                                                    )
+                                                                                                                                ]
+                                                                                                                else if builtins.typeOf name == "string" then [ ]
+                                                                                                                else builtins.throw ( builtins.toJSON { code = "2555298391788779" ; type = builtins.typeOf name ; } ) ;
+                                                                                                        mounts =
+                                                                                                            name : { source , type } :
+                                                                                                                if type == "pipe" then
+                                                                                                                    [
+                                                                                                                        ''
+                                                                                                                            nohup cat "$HOST_DIRECTORY/mounts/${ type }/${ name }/mount" >&${ builtins.toString source } &
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            PID="$!"
+                                                                                                                        ''
+                                                                                                                        ''
+                                                                                                                            echo "$PID" >> "$HOST_DIRECTORY/pipes"
+                                                                                                                        ''
+                                                                                                                    ]
+                                                                                                                else [ ] ;
+                                                                                                    } ;
+                                                                                                in
+                                                                                                    builtins.concatStringsSep
+                                                                                                        "\n"
+                                                                                                        (
+                                                                                                            builtins.concatLists
+                                                                                                                [
+                                                                                                                    [ '': "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"'' ''mkdir --parents "$HOST_DIRECTORY"'' ]
+                                                                                                                    (
+                                                                                                                        builtins.concatLists
+                                                                                                                            (
+                                                                                                                                builtins.concatLists
+                                                                                                                                    [
+                                                                                                                                        ( builtins.attrValues ( builtins.mapAttrs mappers.mounts mounts ) )
+                                                                                                                                        ( builtins.map mappers.channels channels )
+                                                                                                                                    ]
+                                                                                                                            )
+                                                                                                                    )
+                                                                                                                ]
+                                                                                                        ) ;
                                                                                     }
                                                                             )
                                                                             (
@@ -447,10 +550,31 @@
                                                                                                     {
                                                                                                         channels =
                                                                                                             name :
-                                                                                                                [
-                                                                                                                    "--bind" "$HOST_DIRECTORY/channels/${ name }/standard-error/mount" "/channels/${ name }/standard-error"
-                                                                                                                    "--bind" "$HOST_DIRECTORY/channels/${ name }/standard-output/mount" "/channels/${ name }/standard-output"
-                                                                                                                ] ;
+                                                                                                                if builtins.typeOf name == "set" then
+                                                                                                                    let
+                                                                                                                        name_ = name.name ;
+                                                                                                                        standard-error = name.standard-error or null ;
+                                                                                                                        standard-output = name.standard-output or null ;
+                                                                                                                        in
+                                                                                                                            builtins.concatLists
+                                                                                                                            [
+                                                                                                                                (
+                                                                                                                                    if builtins.typeOf standard-error == "null" then [ "--bind" "/dev/null" "/channels/${ name_ }/standard-error" ]
+                                                                                                                                    else if builtins.typeOf standard-error == "bool" then [ "--bind" "$HOST_DIRECTORY/channels/${ name_ }/standard-error/mount" "/channels/${ name_ }/standard-error" ]
+                                                                                                                                    else builtins.throw ( builtins.toJSON { code = "2922154472386272" ; name = name_ ; type = builtins.typeOf standard-error ; } )
+                                                                                                                                )
+                                                                                                                                (
+                                                                                                                                    if builtins.typeOf standard-output == "null" then [ "--bind" "/dev/null" "/channels/${ name_ }/standard-output" ]
+                                                                                                                                    else if builtins.typeOf standard-output == "bool" then [ "--bind" "$HOST_DIRECTORY/channels/${ name_ }/standard-output/mount" "/channels/${ name_ }/standard-output" ]
+                                                                                                                                    else builtins.throw ( builtins.toJSON { code = "6498985294993893" ; name = name_ ; type = builtins.typeOf standard-output ; } )
+                                                                                                                                )
+                                                                                                                            ]
+                                                                                                                else if builtins.typeOf name == "string" then
+                                                                                                                    [
+                                                                                                                        "--bind" "$HOST_DIRECTORY/channels/${ name }/standard-error/mount" "/channels/${ name }/standard-error"
+                                                                                                                        "--bind" "$HOST_DIRECTORY/channels/${ name }/standard-output/mount" "/channels/${ name }/standard-output"
+                                                                                                                    ]
+                                                                                                                else builtins.throw ( builtins.toJSON { code = "1328458533838811" ; type = builtins.typeOf name ; } ) ;
                                                                                                         mounts =
                                                                                                             name : { source , type } :
                                                                                                                 if type == "memory" then [ "--tmpfs" "/mounts/${ name }" ]

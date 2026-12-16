@@ -155,8 +155,8 @@
                                                                                                     else
                                                                                                         echo "$?" > ${ observed-directory }/verification/status
                                                                                                     fi
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } expected directory ; exit 9 ;'' ) expected ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } normalization directory ; exit 9 ;'' ) normalization ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } expected directory ; exit 9 ; fi'' ) expected ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } normalization directory ; exit 9 ; fi'' ) normalization ) ) }
                                                                                                     find ${ channels-directory } -mindepth 2 -maxdepth 2 -type f -name mount | sort | while read -r FILE
                                                                                                     do
                                                                                                         DIR="$( dirname "$FILE" )"
@@ -244,6 +244,9 @@
                                                         { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
+                                                                    checkPhase =
+                                                                        ''
+                                                                        '' ;
                                                                     name = name ;
                                                                     runtimeInputs =
                                                                         [

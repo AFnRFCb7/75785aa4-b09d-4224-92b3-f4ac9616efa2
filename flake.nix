@@ -255,7 +255,7 @@
                                                         { channels , exports , meta , mounts , input , name , output , posts , runtime-environment , runtime-inputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
-                                                                    meta = meta ;
+                                                                    meta = meta module ;
                                                                     name = name ;
                                                                     runtimeEnv = runtime-environment module ;
                                                                     runtimeInputs =
@@ -787,7 +787,7 @@
                                                         {
                                                             channels = [ "fuzz" ] ;
                                                             exports = [ "ALPHA" ] ;
-                                                            meta = { } ;
+                                                            meta = { ... } : { } ;
                                                             mounts = { target = { source = "/build/mounts/directory" ; type = "read-write-bind-directory" ; } ; } ;
                                                             input = false ;
                                                             name = "foobar" ;

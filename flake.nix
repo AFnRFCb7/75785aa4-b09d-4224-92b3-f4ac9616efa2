@@ -9,7 +9,10 @@
                             check =
                                 system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization , runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
+                                        channels-directory = "${ check-directory }/channels" ;
+                                        channels-flag = "${ check-directory }/channels.FLAG" ;
                                         check-directory = "/build/check" ;
+                                        host-directory = "/tmp/2273272985272428/0000000000000000" ;
                                         expected-directory = "${ check-directory }/expected" ;
                                         observed-directory = "${ check-directory }/observed" ;
                                         post-directory = index : "${ posts-directory }/${ builtins.toString index }" ;
@@ -27,44 +30,7 @@
                                                                             pkgs.writeShellApplication
                                                                                 {
                                                                                     name = "application" ;
-                                                                                    runtimeInputs =
-                                                                                        [
-                                                                                            (
-                                                                                                let
-                                                                                                    posts_ =
-                                                                                                        let
-                                                                                                            generator =
-                                                                                                                index :
-                                                                                                                    let
-                                                                                                                        value = builtins.elemAt posts index ;
-                                                                                                                        in
-                                                                                                                            {
-                                                                                                                                runtime-inputs =
-                                                                                                                                    { pkgs , ... } :
-                                                                                                                                        [
-                                                                                                                                            pkgs.coreutils
-                                                                                                                                            ( pkgs.writeShellApplication { name = "post" ; runtimeInputs = value.runtime-inputs module ; text =value.text ; } )
-                                                                                                                                        ] ;
-                                                                                                                                text =
-                                                                                                                                    ''
-                                                                                                                                        while [[ ! -d ${ posts-directory } ]]
-                                                                                                                                        do
-                                                                                                                                            sleep 1
-                                                                                                                                        done
-                                                                                                                                        mkdir --parents ${ post-directory index }
-                                                                                                                                        trap 'touch "${ post-directory index }/FLAG"' EXIT
-                                                                                                                                        if post > ${ post-directory index }/standard-output 2> ${ post-directory index }/standard-error
-                                                                                                                                        then
-                                                                                                                                            echo -n "$?" > ${ post-directory index }/status
-                                                                                                                                        else
-                                                                                                                                            echo -n "$?" > ${ post-directory index }/status
-                                                                                                                                        fi
-                                                                                                                                    '' ;
-                                                                                                                            } ;
-                                                                                                            in builtins.genList generator ( builtins.length posts ) ;
-                                                                                                    in config.write-lazy-shell-application ( application // { posts = posts_ ; } )
-                                                                                                )
-                                                                                        ] ;
+                                                                                    runtimeInputs = [ ( config.write-lazy-shell-application ( application ) ) ] ;
                                                                                     text =
                                                                                         ''
                                                                                             exec ${ name } "$@"
@@ -110,10 +76,8 @@
                                                                                             text =
                                                                                                 ''
                                                                                                     trap 'rm --recursive --force ${ check-directory }' EXIT
-                                                                                                    COUNT=0
-                                                                                                    while [[ "$COUNT" -lt ${ builtins.toString ( builtins.length posts ) } ]]
+                                                                                                    while [[ -d ${ host-directory } ]]
                                                                                                     do
-                                                                                                        COUNT="$( find ${ posts-directory } -maxdepth 2 -mindepth 2 -type f -name "FLAG" | wc --lines )"
                                                                                                         sleep 1
                                                                                                     done
                                                                                                     mkdir --parents ${ expected-directory }/post-verification
@@ -170,31 +134,12 @@
                                                                                                     pkgs.coreutils
                                                                                                     pkgs.diffutils
                                                                                                     pkgs.jq
-                                                                                                    (
-                                                                                                        if output then
-                                                                                                            pkgs.writeShellApplication
-                                                                                                                {
-                                                                                                                    name = "standard-output" ;
-                                                                                                                    runtimeInputs = [ pkgs.jq ] ;
-                                                                                                                    text =
-                                                                                                                        ''
-                                                                                                                            jq --sort-keys '.' ${ builtins.toFile "standard-output.json" ( builtins.toJSON standard-output ) }
-                                                                                                                        '' ;
-                                                                                                                }
-                                                                                                        else
-                                                                                                            pkgs.writeShellApplication
-                                                                                                                {
-                                                                                                                    name = "standard-output" ;
-                                                                                                                    runtimeInputs = [ pkgs.coreutils ] ;
-                                                                                                                    text =
-                                                                                                                        ''
-                                                                                                                            cat ${ builtins.toFile "standard-output" standard-output }
-                                                                                                                        '' ;
-                                                                                                                }
-                                                                                                    )
                                                                                                 ] ;
                                                                                             text =
                                                                                                 ''
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.genList ( index : ''while [[ ! -d ${ host-directory }/posts/${ builtins.toString index } ]] ; do sleep 1s ; done '' ) ( builtins.length posts ) ) }
+                                                                                                    cp --recursive ${ host-directory }/channels ${ channels-directory }
+                                                                                                    touch ${ channels-flag }
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
                                                                                                     touch ${ expected-directory }/application/standard-output
@@ -210,33 +155,29 @@
                                                                                                     else
                                                                                                         echo "$?" > ${ observed-directory }/verification/status
                                                                                                     fi
-                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
-                                                                                                    ###
-                                                                                                    SEQUENTIAL=0000000000000001
-                                                                                                    HOST_DIRECTORY=/tmp/2273272985272428/$SEQUENTIAL/
-                                                                                                    # HOST_DIRECTORY=/tmp/2273272985272428/$SEQUENTIAL/channels/${ name }/mount
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "$HOST_DIRECTORY/channels/${ name }/mount" ]] ; then echo no ${ name } expected directory ; exit 9 ;'' ) expected ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "$HOST_DIRECTORY/channels/${ name }/mount" ]] ; then echo no ${ name } normalization directory ; exit 9 ;'' ) normalization ) ) }
-                                                                                                    find "$HOST_DIRECTORY/channels" -mindepth 2 -maxdepth 2 -type f -name mount | sort | while read -r FILE
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } expected directory ; exit 9 ;'' ) expected ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } normalization directory ; exit 9 ;'' ) normalization ) ) }
+                                                                                                    find ${ channels-directory } -mindepth 2 -maxdepth 2 -type f -name mount | sort | while read -r FILE
                                                                                                     do
                                                                                                         DIR="$( dirname "$FILE" )"
+                                                                                                        #shellcheck disable=SC2034
                                                                                                         BASE="$( basename "$DIR" )"
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/mount" ; fi'' ) expected ) ) }
-                                                                                                        if [[ ! -f "${ expected-directory }/channels/${ name }/mount" ]]
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/${ name }" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/${ name }/mount" ; fi'' ) expected ) ) }
+                                                                                                        if [[ ! -f "${ expected-directory }/channels/$BASE/mount" ]]
                                                                                                         then
-                                                                                                            mkdir --parents "${ expected-directory }/channels/${ name }"
-                                                                                                            touch "$EXPECTED/channels/${ name }/mount"
+                                                                                                            mkdir --parents "${ expected-directory }/channels/$BASE"
+                                                                                                            touch "${ expected-directory }/channels/$BASE/mount"
                                                                                                         fi
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels" ; ${ value } "$FILE" > "${ observed-directory }/channels/mount" ; fi'' ) normalization ) ) }
-                                                                                                        if [[ ! -f "${ observed-directory }/channels/${ name }/mount" ]]
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/${ name }" ; ${ value } "$FILE" > "${ observed-directory }/channels/${ name }/mount" ; fi'' ) normalization ) ) }
+                                                                                                        if [[ ! -f "${ observed-directory }/channels/$BASE/mount" ]]
                                                                                                         then
-                                                                                                            mkdir --parents "${ observed-directory }/channels/${ name }"
-                                                                                                            cat "$FILE" > "${ observed-directory }/channels/${ name }/mount"
+                                                                                                            mkdir --parents "${ observed-directory }/channels/$BASE"
+                                                                                                            cat "$FILE" > "${ observed-directory }/channels/$BASE/mount"
                                                                                                         fi
                                                                                                     done
                                                                                                     if ! diff --recursive --unified "${ expected-directory }" "${ observed-directory }"
                                                                                                     then
-                                                                                                        find "$HOST_DIRECTORY/channels" -type f | while read -r FILE
+                                                                                                        find ${ channels-directory } -type f | while read -r FILE
                                                                                                         do
                                                                                                             echo
                                                                                                             echo "$FILE" >&2
@@ -244,7 +185,7 @@
                                                                                                         done
                                                                                                         exit 9
                                                                                                     fi
-                                                                                                    ###
+                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
                                                                                                     mkdir --parents ${ posts-directory }
                                                                                                 '' ;
                                                                                         }
@@ -313,47 +254,59 @@
                                                                                 pkgs.writeShellApplication
                                                                                     {
                                                                                         name = "cleanup" ;
-                                                                                        runtimeInputs =
-                                                                                            [
-                                                                                                pkgs.coreutils
-                                                                                                pkgs.util-linux
-                                                                                                (
-                                                                                                    pkgs.writeShellApplication
-                                                                                                        {
-                                                                                                            name = "post" ;
-                                                                                                            runtimeInputs = [ pkgs.coreutils pkgs.util-linux ] ;
-                                                                                                            text =
-                                                                                                                ''
-                                                                                                                    : "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"
-                                                                                                                    exec 169> "$HOST_DIRECTORY/cleanup.lock"
-                                                                                                                    flock -s 169
-                                                                                                                    POST="$1"
-                                                                                                                    exec "$POST"
-                                                                                                                '' ;
-                                                                                                        }
-                                                                                                )
-                                                                                            ] ;
+                                                                                        runtimeInputs = [ pkgs.coreutils pkgs.findutils ] ;
                                                                                         text =
                                                                                             let
-                                                                                                mapper =
-                                                                                                    { runtime-inputs , text } :
-                                                                                                        ''
-                                                                                                            nohup  ${ pkgs.writeShellApplication { name = "post" ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/post > "$HOST_DIRECTORY/post/standard-output/${ name }" 2> "$HOST_DIRECTORY/post/standard-error/${ name }" &
-                                                                                                        '' ;
+                                                                                                generator =
+                                                                                                    index :
+                                                                                                        let
+                                                                                                            post =
+                                                                                                                pkgs.writeShellApplication
+                                                                                                                    {
+                                                                                                                        name = "post" ;
+                                                                                                                        runtimeInputs =
+                                                                                                                            [
+                                                                                                                                pkgs.coreutils
+                                                                                                                                ( pkgs.writeShellApplication { name = "post" ; runtimeInputs = value.runtime-inputs module ; text = value.text ; } )
+                                                                                                                            ] ;
+                                                                                                                        text =
+                                                                                                                            ''
+                                                                                                                                : "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"
+                                                                                                                                trap 'touch "$HOST_DIRECTORY/posts/${ builtins.toString index }/FLAG"' EXIT
+                                                                                                                                if post > "$HOST_DIRECTORY/posts/${ builtins.toString index }/standard-output" 2> "$HOST_DIRECTORY/posts/${ builtins.toString index }/standard-error"
+                                                                                                                                then
+                                                                                                                                    echo "$?" > "$HOST_DIRECTORY/posts/${ builtins.toString index }/status"
+                                                                                                                                else
+                                                                                                                                    echo "$?" > "$HOST_DIRECTORY/posts/${ builtins.toString index }/status"
+                                                                                                                                fi
+                                                                                                                            '' ;
+                                                                                                                    } ;
+                                                                                                            value = builtins.elemAt posts index ;
+                                                                                                            in
+                                                                                                                [
+                                                                                                                    ''
+                                                                                                                        mkdir --parents "$HOST_DIRECTORY/posts/${ builtins.toString index }/nohup"
+                                                                                                                    ''
+                                                                                                                    ''
+                                                                                                                        nohup ${ post }/bin/post > "$HOST_DIRECTORY/posts/${ builtins.toString index }/nohup/standard-output" 2> "$HOST_DIRECTORY/posts/${ builtins.toString index }/nohup/standard-error" &
+                                                                                                                    ''
+                                                                                                                ] ;
                                                                                                 in
                                                                                                     ''
                                                                                                         : "${ "$" }{HOST_DIRECTORY:?HOST_DIRECTORY must be exported}"
-                                                                                                        mkdir --parents "$HOST_DIRECTORY/post/standard-error"
-                                                                                                        mkdir --parents "$HOST_DIRECTORY/post/standard-output"
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.map mapper posts ) }
-                                                                                                        mkdir --parents "$HOST_DIRECTORY/pid/standard-error"
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.concatLists ( builtins.genList generator ( builtins.length posts ) ) ) }
                                                                                                         mkdir --parents "$HOST_DIRECTORY/pid/standard-output"
-                                                                                                        exec 113> "$HOST_DIRECTORY/cleanup.lock"
-                                                                                                        flock -x 113
+                                                                                                        mkdir --parents "$HOST_DIRECTORY/pid/standard-error"
                                                                                                         while IFS= read -r PID
                                                                                                         do
                                                                                                             kill "$PID" > "$HOST_DIRECTORY/pid/standard-output/$PID" 2> "$HOST_DIRECTORY/pid/standard-error/$PID" || true
                                                                                                         done < "$HOST_DIRECTORY/pipes"
+                                                                                                        COUNT=0
+                                                                                                        while [[ "$COUNT" -lt ${ builtins.toString ( builtins.length posts ) } ]]
+                                                                                                        do
+                                                                                                            sleep 1
+                                                                                                            COUNT="$( find "$HOST_DIRECTORY/posts" -mindepth 2 -maxdepth 2 -type f -name FLAG | wc --lines )"
+                                                                                                        done
                                                                                                         rm --recursive --force "$HOST_DIRECTORY"
                                                                                                     '' ;
                                                                                     }
@@ -517,22 +470,15 @@
                                                                                                                                                 : "${ "$" }{STANDARD_ERROR_FILE:?STANDARD_ERROR_FILE must be exported}"
                                                                                                                                                 : "${ "$" }{STANDARD_OUTPUT_FILE:?STANDARD_OUTPUT_FILE must be exported}"
                                                                                                                                                 : "${ "$" }{STATUS:?STATUS must be exported}"
-                                                                                                                                                : "${ "$" }{TIMESTAMP:?TIMESTAMP must be exported}"
                                                                                                                                                 STANDARD_OUTPUT="$( jq '.' "$STANDARD_OUTPUT_FILE" )"
                                                                                                                                                 jq \
                                                                                                                                                     --rawfile STANDARD_ERROR "$STANDARD_ERROR_FILE" \
                                                                                                                                                     --argjson STANDARD_OUTPUT "$STANDARD_OUTPUT" \
                                                                                                                                                     --argjson STATUS "$STATUS" \
-                                                                                                                                                    --argjson TIMESTAMP "$TIMESTAMP" \
                                                                                                                                                     '{
-                                                                                                                                                        "input" : . ,
-                                                                                                                                                        "output" :
-                                                                                                                                                            {
-                                                                                                                                                                "standard-error" : $STANDARD_ERROR ,
-                                                                                                                                                                "standard-output" : $STANDARD_OUTPUT ,
-                                                                                                                                                                "status" : $STATUS ,
-                                                                                                                                                                "timestamp" : $TIMESTAMP
-                                                                                                                                                            }
+                                                                                                                                                        "standard-error" : $STANDARD_ERROR ,
+                                                                                                                                                        "standard-output" : $STANDARD_OUTPUT ,
+                                                                                                                                                        "status" : $STATUS
                                                                                                                                                     }'
                                                                                                                                             ''
                                                                                                                                         else
@@ -540,21 +486,14 @@
                                                                                                                                                 : "${ "$" }{STANDARD_ERROR_FILE:?STANDARD_ERROR_FILE must be exported}"
                                                                                                                                                 : "${ "$" }{STANDARD_OUTPUT_FILE:?STANDARD_OUTPUT_FILE must be exported}"
                                                                                                                                                 : "${ "$" }{STATUS:?STATUS must be exported}"
-                                                                                                                                                : "${ "$" }{TIMESTAMP:?TIMESTAMP must be exported}"
                                                                                                                                                 jq \
                                                                                                                                                     --rawfile STANDARD_ERROR "$STANDARD_ERROR_FILE" \
                                                                                                                                                     --rawfile STANDARD_OUTPUT "$STANDARD_OUTPUT_FILE" \
                                                                                                                                                     --argjson STATUS "$STATUS" \
-                                                                                                                                                    --argjson TIMESTAMP "$TIMESTAMP" \
                                                                                                                                                     '{
-                                                                                                                                                        "input" : . ,
-                                                                                                                                                        "output" :
-                                                                                                                                                            {
-                                                                                                                                                                "standard-error" : $STANDARD_ERROR ,
-                                                                                                                                                                "standard-output" : $STANDARD_OUTPUT ,
-                                                                                                                                                                "status" : $STATUS ,
-                                                                                                                                                                "timestamp" : $TIMESTAMP
-                                                                                                                                                            }
+                                                                                                                                                        "standard-error" : $STANDARD_ERROR ,
+                                                                                                                                                        "standard-output" : $STANDARD_OUTPUT ,
+                                                                                                                                                        "status" : $STATUS
                                                                                                                                                     }'
                                                                                                                                             '' ;
                                                                                                                                 }
@@ -605,10 +544,11 @@
                                                                             TIMESTAMP="$( date +%s )"
                                                                             SEQUENTIAL="$( sequential )"
                                                                             HOST_DIRECTORY="/tmp/2273272985272428/$SEQUENTIAL"
+                                                                            export HOST_DIRECTORY
                                                                             mkdir --parents "$HOST_DIRECTORY"
                                                                             touch "$HOST_DIRECTORY/pipes"
-                                                                            trap cleanup EXIT
-                                                                            export HOST_DIRECTORY
+                                                                            mkdir --parents "$HOST_DIRECTORY/cleanup"
+                                                                            trap 'nohup cleanup > "$HOST_DIRECTORY/cleanup/standard-output" 2> "$HOST_DIRECTORY/cleanup/standard-error" &' EXIT
                                                                             mkdir --parents "$HOST_DIRECTORY"
                                                                             make-mounts
                                                                             run-pipes
@@ -669,9 +609,10 @@
                                                                                 echo non-zero status >&2
                                                                                 exit 9
                                                                             fi
-                                                                            standard-error
-                                                                            standard-output
-                                                                            status
+                                                                            jq --raw-output --join-output '.["standard-error"]' "$STANDARD_ERROR_FILE" >&2
+                                                                            jq --raw-output --join-output '.["standard-output"]' "$STANDARD_OUTPUT_FILE"
+                                                                            EXIT_CODE="$( jq --raw-output ".status" "$STANDARD_OUTPUT_FILE" )"
+                                                                            exit "$EXIT_CODE"
                                                                         '' ;
                                                                 } ;
                                                     key = "4472958743678946" ;
@@ -696,6 +637,7 @@
                                                                 '' ;
                                                         }
                                                         {
+                                                            channels = [ "fuzz" ] ;
                                                             exports = [ "ALPHA" ] ;
                                                             mounts = { target = { source = "/build/mounts/directory" ; type = "read-write-bind-directory" ; } ; } ;
                                                             input = false ;
@@ -707,6 +649,10 @@
                                                                         runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
                                                                         text =
                                                                             ''
+                                                                                while [[ ! -d /build/check/posts ]]
+                                                                                do
+                                                                                    sleep 1s
+                                                                                done
                                                                                 echo -n 187 >> "/build/mounts/directory/file"
                                                                             '' ;
                                                                     }
@@ -726,11 +672,6 @@
                                                         }
                                                         {
                                                             implementation = implementation ;
-                                                            standard-output =
-                                                                {
-                                                                    input = { arguments = [ "118" ] ; exports = { ALPHA = "$ALPHA" ; } ; } ;
-                                                                    output = { standard-error = "" ; standard-output = "" ; status = 0 ; } ;
-                                                                } ;
                                                             status = 0 ;
                                                         }
                                                         {

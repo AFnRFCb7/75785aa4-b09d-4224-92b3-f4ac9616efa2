@@ -7,7 +7,7 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , meta , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         archive-directory = "${ check-directory }/archive" ;
                                         channels-directory = "${ archive-directory }/channels" ;
@@ -252,12 +252,10 @@
                                             with identified ;
                                                 {
                                                     config.write-lazy-shell-application =
-                                                        { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } :
+                                                        { channels , exports , meta , mounts , input , name , output , posts , runtime-inputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
-                                                                    checkPhase =
-                                                                        ''
-                                                                        '' ;
+                                                                    meta = meta ;
                                                                     name = name ;
                                                                     runtimeInputs =
                                                                         [
@@ -788,6 +786,7 @@
                                                         {
                                                             channels = [ "fuzz" ] ;
                                                             exports = [ "ALPHA" ] ;
+                                                            meta = { } ;
                                                             mounts = { target = { source = "/build/mounts/directory" ; type = "read-write-bind-directory" ; } ; } ;
                                                             input = false ;
                                                             name = "foobar" ;

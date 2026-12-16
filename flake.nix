@@ -7,7 +7,7 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , meta , mounts , input , name , output , posts , runtime-environment , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , input , meta , mounts , name , output , passthru , posts , runtime-environment , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         archive-directory = "${ check-directory }/archive" ;
                                         channels-directory = "${ archive-directory }/channels" ;
@@ -252,11 +252,12 @@
                                             with identified ;
                                                 {
                                                     config.write-lazy-shell-application =
-                                                        { channels , exports , meta , mounts , input , name , output , posts , runtime-environment , runtime-inputs , text } :
+                                                        { channels , exports , input , meta , mounts , name , passthru , output , posts , runtime-environment , runtime-inputs , text } :
                                                             pkgs.writeShellApplication
                                                                 {
                                                                     meta = meta module ;
                                                                     name = name ;
+                                                                    passthru = passthru module ;
                                                                     runtimeEnv = runtime-environment module ;
                                                                     runtimeInputs =
                                                                         [
@@ -787,11 +788,12 @@
                                                         {
                                                             channels = [ "fuzz" ] ;
                                                             exports = [ "ALPHA" ] ;
+                                                            input = false ;
                                                             meta = { ... } : { } ;
                                                             mounts = { target = { source = "/build/mounts/directory" ; type = "read-write-bind-directory" ; } ; } ;
-                                                            input = false ;
                                                             name = "foobar" ;
                                                             output = true ;
+                                                            passthru = { ... } : { } ;
                                                             posts =
                                                                 [
                                                                     {

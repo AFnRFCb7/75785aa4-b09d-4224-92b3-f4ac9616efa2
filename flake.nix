@@ -7,7 +7,7 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected-standard-error , expected-standard-output , normalization-standard-error , normalization-standard-output , runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         archive-directory = "${ check-directory }/archive" ;
                                         channels-directory = "${ archive-directory }/channels" ;
@@ -15,7 +15,6 @@
                                         host-directory = "/tmp/2273272985272428/0000000000000000" ;
                                         expected-directory = "${ check-directory }/expected" ;
                                         observed-directory = "${ check-directory }/observed" ;
-                                        post-directory = index : "${ posts-directory }/${ builtins.toString index }" ;
                                         posts-directory = "${ check-directory }/posts" ;
                                         in
                                             runNixOSTest
@@ -154,16 +153,16 @@
                                                                                                     else
                                                                                                         echo "$?" > ${ observed-directory }/verification/status
                                                                                                     fi
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } expected standard-error ; exit 9 ; fi'' ) expected-standard-error ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } expected standard-output ; exit 9 ; fi'' ) expected-standard-output ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } normalization standard-error ; exit 9 ; fi'' ) normalization-standard-error ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } normalization standard-output ; exit 9 ; fi'' ) normalization-standard-output ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } expected standard-error ; exit 9 ; fi'' ) standard-error.expected ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } expected standard-output ; exit 9 ; fi'' ) standard-output.expected ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } normalization standard-error ; exit 9 ; fi'' ) standard-error.normalization ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } normalization standard-output ; exit 9 ; fi'' ) standard-output.normalization ) ) }
                                                                                                     find ${ channels-directory } -mindepth 1 -maxdepth 1 -type d | sort | while read -r FILE
                                                                                                     do
                                                                                                         #shellcheck disable=SC2034
                                                                                                         CHANNEL="$( basename "$FILE" )"
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) expected-standard-error ) ) }
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) expected-standard-output ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) standard-error.expected ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) standard-output.expected ) ) }
                                                                                                         if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ]]
                                                                                                         then
                                                                                                             mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error"
@@ -174,8 +173,8 @@
                                                                                                             mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output"
                                                                                                             touch "${ expected-directory }/channels/$CHANNEL/standard-output/mount"
                                                                                                         fi
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) normalization-standard-error ) ) }
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) normalization-standard-output ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) standard-error.normalization ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) standard-output.normalization ) ) }
                                                                                                         if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ]]
                                                                                                         then
                                                                                                             mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error"
@@ -701,10 +700,14 @@
                                                             status = 0 ;
                                                         }
                                                         {
-                                                            expected-standard-error = { } ;
-                                                            expected-standard-output = { } ;
-                                                            normalization-standard-error = { } ;
-                                                            normalization-standard-output = { } ;
+                                                            expected = { } ;
+                                                            normalization = { } ;
+                                                        }
+                                                        {
+                                                            expected = { } ;
+                                                            normalization = { } ;
+                                                        }
+                                                        {
                                                             runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
                                                             text =
                                                                 ''

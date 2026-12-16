@@ -7,11 +7,10 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization , runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , mounts , input , name , output , posts , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected-standard-error , expected-standard-output , normalization-standard-error , normalization-standard-output , runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         archive-directory = "${ check-directory }/archive" ;
                                         channels-directory = "${ archive-directory }/channels" ;
-                                        channels-flag = "${ check-directory }/channels.FLAG" ;
                                         check-directory = "/build/check" ;
                                         host-directory = "/tmp/2273272985272428/0000000000000000" ;
                                         expected-directory = "${ check-directory }/expected" ;
@@ -140,7 +139,6 @@
                                                                                                 ''
                                                                                                     ${ builtins.concatStringsSep "\n" ( builtins.genList ( index : ''while [[ ! -d ${ host-directory }/posts/${ builtins.toString index } ]] ; do sleep 1s ; done '' ) ( builtins.length posts ) ) }
                                                                                                     cp --recursive ${ host-directory } ${ archive-directory }
-                                                                                                    touch ${ channels-flag }
                                                                                                     mkdir --parents ${ expected-directory }/application
                                                                                                     touch ${ expected-directory }/application/standard-error
                                                                                                     touch ${ expected-directory }/application/standard-output
@@ -156,24 +154,37 @@
                                                                                                     else
                                                                                                         echo "$?" > ${ observed-directory }/verification/status
                                                                                                     fi
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } expected directory ; exit 9 ; fi'' ) expected ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/mount" ]] ; then echo no ${ name } normalization directory ; exit 9 ; fi'' ) normalization ) ) }
-                                                                                                    find ${ channels-directory } -mindepth 2 -maxdepth 2 -type f -name mount | sort | while read -r FILE
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } expected standard-error ; exit 9 ; fi'' ) expected-standard-error ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } expected standard-output ; exit 9 ; fi'' ) expected-standard-output ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } normalization standard-error ; exit 9 ; fi'' ) normalization-standard-error ) ) }
+                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } normalization standard-output ; exit 9 ; fi'' ) normalization-standard-output ) ) }
+                                                                                                    find ${ channels-directory } -mindepth 1 -maxdepth 1 -type d | sort | while read -r FILE
                                                                                                     do
-                                                                                                        DIR="$( dirname "$FILE" )"
                                                                                                         #shellcheck disable=SC2034
-                                                                                                        BASE="$( basename "$DIR" )"
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/${ name }" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/${ name }/mount" ; fi'' ) expected ) ) }
-                                                                                                        if [[ ! -f "${ expected-directory }/channels/$BASE/mount" ]]
+                                                                                                        CHANNEL="$( basename "$FILE" )"
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) expected-standard-error ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) expected-standard-output ) ) }
+                                                                                                        if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ]]
                                                                                                         then
-                                                                                                            mkdir --parents "${ expected-directory }/channels/$BASE"
-                                                                                                            touch "${ expected-directory }/channels/$BASE/mount"
+                                                                                                            mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error"
+                                                                                                            touch "${ expected-directory }/channels/$CHANNEL/standard-error/mount"
                                                                                                         fi
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$BASE" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/${ name }" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE" > "${ observed-directory }/channels/${ name }/mount" ; fi'' ) normalization ) ) }
-                                                                                                        if [[ ! -f "${ observed-directory }/channels/$BASE/mount" ]]
+                                                                                                        if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ]]
                                                                                                         then
-                                                                                                            mkdir --parents "${ observed-directory }/channels/$BASE"
-                                                                                                            cat "$FILE" > "${ observed-directory }/channels/$BASE/mount"
+                                                                                                            mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output"
+                                                                                                            touch "${ expected-directory }/channels/$CHANNEL/standard-output/mount"
+                                                                                                        fi
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) normalization-standard-error ) ) }
+                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) normalization-standard-output ) ) }
+                                                                                                        if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ]]
+                                                                                                        then
+                                                                                                            mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error"
+                                                                                                            cat "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount"
+                                                                                                        fi
+                                                                                                        if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ]]
+                                                                                                        then
+                                                                                                            mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output"
+                                                                                                            cat "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount"
                                                                                                         fi
                                                                                                     done
                                                                                                     if ! diff --recursive --unified "${ expected-directory }" "${ observed-directory }"
@@ -328,10 +339,16 @@
                                                                                                             name :
                                                                                                                 [
                                                                                                                     ''
-                                                                                                                        mkdir --parents "$HOST_DIRECTORY/channels/${ name }"
+                                                                                                                        mkdir --parents "$HOST_DIRECTORY/channels/${ name }/standard-error"
                                                                                                                     ''
                                                                                                                     ''
-                                                                                                                        touch "$HOST_DIRECTORY/channels/${ name }/mount"
+                                                                                                                        touch "$HOST_DIRECTORY/channels/${ name }/standard-error/mount"
+                                                                                                                    ''
+                                                                                                                    ''
+                                                                                                                        mkdir --parents "$HOST_DIRECTORY/channels/${ name }/standard-output"
+                                                                                                                    ''
+                                                                                                                    ''
+                                                                                                                        touch "$HOST_DIRECTORY/channels/${ name }/standard-output/mount"
                                                                                                                     ''
                                                                                                                 ] ;
                                                                                                         mounts =
@@ -429,7 +446,12 @@
                                                                                             let
                                                                                                 mappers =
                                                                                                     {
-                                                                                                        channels = name : [ "--bind" "$HOST_DIRECTORY/channels/${ name }/mount" "/channels/${ name }" ] ;
+                                                                                                        channels =
+                                                                                                            name :
+                                                                                                                [
+                                                                                                                    "--bind" "$HOST_DIRECTORY/channels/${ name }/standard-error/mount" "/channels/${ name }/standard-error"
+                                                                                                                    "--bind" "$HOST_DIRECTORY/channels/${ name }/standard-output/mount" "/channels/${ name }/standard-output"
+                                                                                                                ] ;
                                                                                                         mounts =
                                                                                                             name : { source , type } :
                                                                                                                 if type == "memory" then [ "--tmpfs" "/mounts/${ name }" ]
@@ -679,8 +701,10 @@
                                                             status = 0 ;
                                                         }
                                                         {
-                                                            expected = { } ;
-                                                            normalization = { } ;
+                                                            expected-standard-error = { } ;
+                                                            expected-standard-output = { } ;
+                                                            normalization-standard-error = { } ;
+                                                            normalization-standard-output = { } ;
                                                             runtime-inputs = { pkgs , ... } : [ pkgs.coreutils ] ;
                                                             text =
                                                                 ''

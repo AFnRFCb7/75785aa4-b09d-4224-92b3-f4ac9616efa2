@@ -7,7 +7,7 @@
                     { input ? x : x , output ? x : x } :
                         let
                             check =
-                                system : runNixOSTest : { runtime-inputs , text } @setup : { channels , exports , input , meta , mounts , name , output , passthru , posts , runtime-environment , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
+                                system : runNixOSTest : { alien ? null , runtime-inputs , text } @setup : { channels , exports , input , meta , mounts , name , output , passthru , posts , runtime-environment , runtime-inputs , text } @application : { arguments , exports , standard-input } @runtime : { implementation , status } : { expected , normalization } @standard-output : { expected , normalization } @standard-error : { runtime-inputs , text } @verification : { runtime-inputs , text } @post-verification :
                                     let
                                         archive-directory = "${ check-directory }/archive" ;
                                         channels-directory = "${ archive-directory }/channels" ;
@@ -20,227 +20,233 @@
                                             runNixOSTest
                                                 {
                                                     name = "check" ;
-                                                    nodes.client =
-                                                        { config , lib , pkgs , ... } @module :
-                                                            {
-                                                                config =
+                                                    nodes =
+                                                        let
+                                                            client =
+                                                                { config , lib , pkgs , ... } @module :
                                                                     {
-                                                                        application =
-                                                                            pkgs.writeShellApplication
-                                                                                {
-                                                                                    name = "application" ;
-                                                                                    runtimeInputs = [ ( config.write-lazy-shell-application ( application ) ) ] ;
-                                                                                    text =
-                                                                                        ''
-                                                                                            exec ${ name } "$@"
-                                                                                        '' ;
-                                                                                } ;
-                                                                        environment.systemPackages =
-                                                                            [
-                                                                                (
+                                                                        config =
+                                                                            {
+                                                                                application =
                                                                                     pkgs.writeShellApplication
                                                                                         {
                                                                                             name = "application" ;
-                                                                                            runtimeInputs =
-                                                                                                [
-                                                                                                    config.application
-                                                                                                    pkgs.coreutils
-                                                                                                    pkgs.diffutils
-                                                                                                ] ;
+                                                                                            runtimeInputs = [ ( config.write-lazy-shell-application ( application ) ) ] ;
                                                                                             text =
                                                                                                 ''
-                                                                                                    mkdir --parents ${ observed-directory }/application
-                                                                                                    ${ builtins.concatStringsSep "\n" ( lib.mapAttrsToList ( name : value : "export ${ name }=${ lib.escapeShellArg value }" ) runtime.exports ) }
-                                                                                                    if application ${ lib.escapeShellArgs runtime.arguments } ${ if builtins.typeOf runtime.standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime.standard-input ) }" } > ${ observed-directory }/application/standard-output 2> ${ observed-directory }/application/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/application/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/application/status
-                                                                                                    fi
+                                                                                                    exec ${ name } "$@"
                                                                                                 '' ;
-                                                                                        }
-                                                                                )
-                                                                                (
+                                                                                        } ;
+                                                                                environment.systemPackages =
+                                                                                    [
+                                                                                        (
+                                                                                            pkgs.writeShellApplication
+                                                                                                {
+                                                                                                    name = "application" ;
+                                                                                                    runtimeInputs =
+                                                                                                        [
+                                                                                                            config.application
+                                                                                                            pkgs.coreutils
+                                                                                                            pkgs.diffutils
+                                                                                                        ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            mkdir --parents ${ observed-directory }/application
+                                                                                                            ${ builtins.concatStringsSep "\n" ( lib.mapAttrsToList ( name : value : "export ${ name }=${ lib.escapeShellArg value }" ) runtime.exports ) }
+                                                                                                            if application ${ lib.escapeShellArgs runtime.arguments } ${ if builtins.typeOf runtime.standard-input == "null" then "" else "< ${ builtins.toFile "standard-input" ( builtins.toString runtime.standard-input ) }" } > ${ observed-directory }/application/standard-output 2> ${ observed-directory }/application/standard-error
+                                                                                                            then
+                                                                                                                echo "$?" > ${ observed-directory }/application/status
+                                                                                                            else
+                                                                                                                echo "$?" > ${ observed-directory }/application/status
+                                                                                                            fi
+                                                                                                        '' ;
+                                                                                                }
+                                                                                        )
+                                                                                        (
+                                                                                            pkgs.writeShellApplication
+                                                                                                {
+                                                                                                    name = "post-verification" ;
+                                                                                                    runtimeInputs =
+                                                                                                        [
+                                                                                                            config.post-verification
+                                                                                                            pkgs.coreutils
+                                                                                                            pkgs.diffutils
+                                                                                                            pkgs.findutils
+                                                                                                            pkgs.util-linux
+                                                                                                        ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            trap 'rm --recursive --force ${ check-directory }' EXIT
+                                                                                                            while [[ -d ${ host-directory } ]]
+                                                                                                            do
+                                                                                                                sleep 1
+                                                                                                            done
+                                                                                                            mkdir --parents ${ expected-directory }/post-verification
+                                                                                                            touch ${ expected-directory }/post-verification/standard-error
+                                                                                                            touch ${ expected-directory }/post-verification/standard-output
+                                                                                                            echo 0 > ${ expected-directory }/post-verification/status
+                                                                                                            mkdir --parents ${ observed-directory }/post-verification
+                                                                                                            if post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
+                                                                                                            then
+                                                                                                                echo "$?" > ${ observed-directory }/post-verification/status
+                                                                                                            else
+                                                                                                                echo "$?" > ${ observed-directory }/post-verification/status
+                                                                                                            fi
+                                                                                                            diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                        '' ;
+                                                                                                }
+                                                                                        )
+                                                                                        (
+                                                                                            pkgs.writeShellApplication
+                                                                                                {
+                                                                                                    name = "setup" ;
+                                                                                                    runtimeInputs =
+                                                                                                        [
+                                                                                                            config.setup
+                                                                                                            config.sequential.packages.setup
+                                                                                                            pkgs.coreutils
+                                                                                                            pkgs.diffutils
+                                                                                                        ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            sequential
+                                                                                                            mkdir --parents ${ expected-directory }/setup
+                                                                                                            touch ${ expected-directory }/setup/standard-error
+                                                                                                            touch ${ expected-directory }/setup/standard-output
+                                                                                                            echo 0 > ${ expected-directory }/setup/status
+                                                                                                            mkdir --parents ${ observed-directory }/setup
+                                                                                                            if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
+                                                                                                            then
+                                                                                                                echo "$?" > ${ observed-directory }/setup/status
+                                                                                                            else
+                                                                                                                echo "$?" > ${ observed-directory }/setup/status
+                                                                                                            fi
+                                                                                                            diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                        '' ;
+                                                                                                }
+                                                                                        )
+                                                                                        (
+                                                                                            pkgs.writeShellApplication
+                                                                                                {
+                                                                                                    name = "verification" ;
+                                                                                                    runtimeInputs =
+                                                                                                        [
+                                                                                                            config.verification
+                                                                                                            pkgs.coreutils
+                                                                                                            pkgs.diffutils
+                                                                                                            pkgs.jq
+                                                                                                        ] ;
+                                                                                                    text =
+                                                                                                        ''
+                                                                                                            ${ builtins.concatStringsSep "\n" ( builtins.genList ( index : ''while [[ ! -d ${ host-directory }/posts/${ builtins.toString index } ]] ; do sleep 1s ; done '' ) ( builtins.length posts ) ) }
+                                                                                                            cp --recursive ${ host-directory } ${ archive-directory }
+                                                                                                            mkdir --parents ${ expected-directory }/application
+                                                                                                            touch ${ expected-directory }/application/standard-error
+                                                                                                            touch ${ expected-directory }/application/standard-output
+                                                                                                            echo ${ builtins.toString status } > ${ expected-directory }/application/status
+                                                                                                            mkdir --parents ${ expected-directory }/verification
+                                                                                                            touch ${ expected-directory }/verification/standard-error
+                                                                                                            touch ${ expected-directory }/verification/standard-output
+                                                                                                            echo 0 > ${ expected-directory }/verification/status
+                                                                                                            mkdir --parents ${ observed-directory }/verification
+                                                                                                            if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
+                                                                                                            then
+                                                                                                                echo "$?" > ${ observed-directory }/verification/status
+                                                                                                            else
+                                                                                                                echo "$?" > ${ observed-directory }/verification/status
+                                                                                                            fi
+                                                                                                            ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } expected standard-error ; exit 9 ; fi'' ) standard-error.expected ) ) }
+                                                                                                            ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } expected standard-output ; exit 9 ; fi'' ) standard-output.expected ) ) }
+                                                                                                            ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } normalization standard-error ; exit 9 ; fi'' ) standard-error.normalization ) ) }
+                                                                                                            ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } normalization standard-output ; exit 9 ; fi'' ) standard-output.normalization ) ) }
+                                                                                                            find ${ channels-directory } -mindepth 1 -maxdepth 1 -type d | sort | while read -r FILE
+                                                                                                            do
+                                                                                                                #shellcheck disable=SC2034
+                                                                                                                CHANNEL="$( basename "$FILE" )"
+                                                                                                                ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) standard-error.expected ) ) }
+                                                                                                                ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) standard-output.expected ) ) }
+                                                                                                                if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ]]
+                                                                                                                then
+                                                                                                                    mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error"
+                                                                                                                    touch "${ expected-directory }/channels/$CHANNEL/standard-error/mount"
+                                                                                                                fi
+                                                                                                                if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ]]
+                                                                                                                then
+                                                                                                                    mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output"
+                                                                                                                    touch "${ expected-directory }/channels/$CHANNEL/standard-output/mount"
+                                                                                                                fi
+                                                                                                                ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) standard-error.normalization ) ) }
+                                                                                                                ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) standard-output.normalization ) ) }
+                                                                                                                if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ]]
+                                                                                                                then
+                                                                                                                    mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error"
+                                                                                                                    cat "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount"
+                                                                                                                fi
+                                                                                                                if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ]]
+                                                                                                                then
+                                                                                                                    mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output"
+                                                                                                                    cat "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount"
+                                                                                                                fi
+                                                                                                            done
+                                                                                                            if ! diff --recursive --unified "${ expected-directory }" "${ observed-directory }"
+                                                                                                            then
+                                                                                                                find ${ channels-directory } -type f | while read -r FILE
+                                                                                                                do
+                                                                                                                    echo
+                                                                                                                    echo "$FILE" >&2
+                                                                                                                    od --address-radix=none --format=x1c "$FILE"
+                                                                                                                done
+                                                                                                                exit 9
+                                                                                                            fi
+                                                                                                            diff --recursive --unified ${ expected-directory } ${ observed-directory }
+                                                                                                            mkdir --parents ${ posts-directory }
+                                                                                                        '' ;
+                                                                                                }
+                                                                                        )
+                                                                                    ] ;
+                                                                                post-verification =
                                                                                     pkgs.writeShellApplication
                                                                                         {
+
                                                                                             name = "post-verification" ;
-                                                                                            runtimeInputs =
-                                                                                                [
-                                                                                                    config.post-verification
-                                                                                                    pkgs.coreutils
-                                                                                                    pkgs.diffutils
-                                                                                                    pkgs.findutils
-                                                                                                    pkgs.util-linux
-                                                                                                ] ;
-                                                                                            text =
-                                                                                                ''
-                                                                                                    trap 'rm --recursive --force ${ check-directory }' EXIT
-                                                                                                    while [[ -d ${ host-directory } ]]
-                                                                                                    do
-                                                                                                        sleep 1
-                                                                                                    done
-                                                                                                    mkdir --parents ${ expected-directory }/post-verification
-                                                                                                    touch ${ expected-directory }/post-verification/standard-error
-                                                                                                    touch ${ expected-directory }/post-verification/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/post-verification/status
-                                                                                                    mkdir --parents ${ observed-directory }/post-verification
-                                                                                                    if post-verification > ${ observed-directory }/post-verification/standard-output 2> ${ observed-directory }/post-verification/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/post-verification/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/post-verification/status
-                                                                                                    fi
-                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
-                                                                                                '' ;
-                                                                                        }
-                                                                                )
-                                                                                (
+                                                                                            runtimeInputs = post-verification.runtime-inputs module ;
+                                                                                            text = post-verification.text ;
+                                                                                        } ;
+                                                                                setup =
                                                                                     pkgs.writeShellApplication
                                                                                         {
                                                                                             name = "setup" ;
-                                                                                            runtimeInputs =
-                                                                                                [
-                                                                                                    config.setup
-                                                                                                    config.sequential.packages.setup
-                                                                                                    pkgs.coreutils
-                                                                                                    pkgs.diffutils
-                                                                                                ] ;
-                                                                                            text =
-                                                                                                ''
-                                                                                                    sequential
-                                                                                                    mkdir --parents ${ expected-directory }/setup
-                                                                                                    touch ${ expected-directory }/setup/standard-error
-                                                                                                    touch ${ expected-directory }/setup/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/setup/status
-                                                                                                    mkdir --parents ${ observed-directory }/setup
-                                                                                                    if setup > ${ observed-directory }/setup/standard-output 2> ${ observed-directory }/setup/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/setup/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/setup/status
-                                                                                                    fi
-                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
-                                                                                                '' ;
-                                                                                        }
-                                                                                )
-                                                                                (
+                                                                                            runtimeInputs = setup.runtime-inputs module;
+                                                                                            text = setup.text ;
+                                                                                        } ;
+                                                                                verification =
                                                                                     pkgs.writeShellApplication
                                                                                         {
+
                                                                                             name = "verification" ;
-                                                                                            runtimeInputs =
-                                                                                                [
-                                                                                                    config.verification
-                                                                                                    pkgs.coreutils
-                                                                                                    pkgs.diffutils
-                                                                                                    pkgs.jq
-                                                                                                ] ;
-                                                                                            text =
-                                                                                                ''
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.genList ( index : ''while [[ ! -d ${ host-directory }/posts/${ builtins.toString index } ]] ; do sleep 1s ; done '' ) ( builtins.length posts ) ) }
-                                                                                                    cp --recursive ${ host-directory } ${ archive-directory }
-                                                                                                    mkdir --parents ${ expected-directory }/application
-                                                                                                    touch ${ expected-directory }/application/standard-error
-                                                                                                    touch ${ expected-directory }/application/standard-output
-                                                                                                    echo ${ builtins.toString status } > ${ expected-directory }/application/status
-                                                                                                    mkdir --parents ${ expected-directory }/verification
-                                                                                                    touch ${ expected-directory }/verification/standard-error
-                                                                                                    touch ${ expected-directory }/verification/standard-output
-                                                                                                    echo 0 > ${ expected-directory }/verification/status
-                                                                                                    mkdir --parents ${ observed-directory }/verification
-                                                                                                    if verification > ${ observed-directory }/verification/standard-output 2> ${ observed-directory }/verification/standard-error
-                                                                                                    then
-                                                                                                        echo "$?" > ${ observed-directory }/verification/status
-                                                                                                    else
-                                                                                                        echo "$?" > ${ observed-directory }/verification/status
-                                                                                                    fi
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } expected standard-error ; exit 9 ; fi'' ) standard-error.expected ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } expected standard-output ; exit 9 ; fi'' ) standard-output.expected ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-error/mount" ]] ; then echo no ${ name } normalization standard-error ; exit 9 ; fi'' ) standard-error.normalization ) ) }
-                                                                                                    ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ ! -f "${ channels-directory }/${ name }/standard-output/mount" ]] ; then echo no ${ name } normalization standard-output ; exit 9 ; fi'' ) standard-output.normalization ) ) }
-                                                                                                    find ${ channels-directory } -mindepth 1 -maxdepth 1 -type d | sort | while read -r FILE
-                                                                                                    do
-                                                                                                        #shellcheck disable=SC2034
-                                                                                                        CHANNEL="$( basename "$FILE" )"
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) standard-error.expected ) ) }
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : value : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output" ; cat ${ builtins.toFile "expected" value } > "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) standard-output.expected ) ) }
-                                                                                                        if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-error/mount" ]]
-                                                                                                        then
-                                                                                                            mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-error"
-                                                                                                            touch "${ expected-directory }/channels/$CHANNEL/standard-error/mount"
-                                                                                                        fi
-                                                                                                        if [[ ! -f "${ expected-directory }/channels/$CHANNEL/standard-output/mount" ]]
-                                                                                                        then
-                                                                                                            mkdir --parents "${ expected-directory }/channels/$CHANNEL/standard-output"
-                                                                                                            touch "${ expected-directory }/channels/$CHANNEL/standard-output/mount"
-                                                                                                        fi
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ; fi'' ) standard-error.normalization ) ) }
-                                                                                                        ${ builtins.concatStringsSep "\n" ( builtins.attrValues ( builtins.mapAttrs ( name : { runtime-inputs , text } : ''if [[ "$CHANNEL" == "${ name }" ]] ; then mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output" ; ${ pkgs.writeShellApplication { name = "normalization" ; runtimeEnv = { HOST_DIRECTORY = archive-directory ; } ; runtimeInputs = runtime-inputs module ; text = text ; } }/bin/normalization "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ; fi'' ) standard-output.normalization ) ) }
-                                                                                                        if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-error/mount" ]]
-                                                                                                        then
-                                                                                                            mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-error"
-                                                                                                            cat "$FILE/standard-error/mount" > "${ observed-directory }/channels/$CHANNEL/standard-error/mount"
-                                                                                                        fi
-                                                                                                        if [[ ! -f "${ observed-directory }/channels/$CHANNEL/standard-output/mount" ]]
-                                                                                                        then
-                                                                                                            mkdir --parents "${ observed-directory }/channels/$CHANNEL/standard-output"
-                                                                                                            cat "$FILE/standard-output/mount" > "${ observed-directory }/channels/$CHANNEL/standard-output/mount"
-                                                                                                        fi
-                                                                                                    done
-                                                                                                    if ! diff --recursive --unified "${ expected-directory }" "${ observed-directory }"
-                                                                                                    then
-                                                                                                        find ${ channels-directory } -type f | while read -r FILE
-                                                                                                        do
-                                                                                                            echo
-                                                                                                            echo "$FILE" >&2
-                                                                                                            od --address-radix=none --format=x1c "$FILE"
-                                                                                                        done
-                                                                                                        exit 9
-                                                                                                    fi
-                                                                                                    diff --recursive --unified ${ expected-directory } ${ observed-directory }
-                                                                                                    mkdir --parents ${ posts-directory }
-                                                                                                '' ;
-                                                                                        }
-                                                                                )
-                                                                            ] ;
-                                                                        post-verification =
-                                                                            pkgs.writeShellApplication
-                                                                                {
-
-                                                                                    name = "post-verification" ;
-                                                                                    runtimeInputs = post-verification.runtime-inputs module ;
-                                                                                    text = post-verification.text ;
-                                                                                } ;
-                                                                        setup =
-                                                                            pkgs.writeShellApplication
-                                                                                {
-                                                                                    name = "setup" ;
-                                                                                    runtimeInputs = setup.runtime-inputs module;
-                                                                                    text = setup.text ;
-                                                                                } ;
-                                                                        verification =
-                                                                            pkgs.writeShellApplication
-                                                                                {
-
-                                                                                    name = "verification" ;
-                                                                                    runtimeInputs = verification.runtime-inputs module ;
-                                                                                    text = verification.text ;
-                                                                                } ;
+                                                                                            runtimeInputs = verification.runtime-inputs module ;
+                                                                                            text = verification.text ;
+                                                                                        } ;
+                                                                            } ;
+                                                                        imports = [ implementation ] ;
+                                                                        options =
+                                                                            {
+                                                                                application = lib.mkOption { type = lib.types.package ; } ;
+                                                                                post-verification = lib.mkOption { type = lib.types.package ; } ;
+                                                                                setup = lib.mkOption { type = lib.types.package ; } ;
+                                                                                verification = lib.mkOption { type = lib.types.package ; } ;
+                                                                            } ;
                                                                     } ;
-                                                                imports = [ implementation ] ;
-                                                                options =
-                                                                    {
-                                                                        application = lib.mkOption { type = lib.types.package ; } ;
-                                                                        post-verification = lib.mkOption { type = lib.types.package ; } ;
-                                                                        setup = lib.mkOption { type = lib.types.package ; } ;
-                                                                        verification = lib.mkOption { type = lib.types.package ; } ;
-                                                                    } ;
-                                                            } ;
+                                                        in ( if builtins.typeOf alien == "lambda" then { alien = alien ; } else { } ) // { client = client ; } ;
                                                     testScript =
                                                         ''
+                                                            ${ if builtins.typeOf alien == "lambda" then ''alien.wait_for_unit("alien.service")'' else "" }
                                                             client.wait_for_unit("multi-user.target")
                                                             client.succeed("setup")
                                                             client.succeed("application")
+                                                            ${ if builtins.typeOf alien == "lambda" then ''alien.succeed("verification")'' else "" }
                                                             client.succeed("verification")
+                                                            ${ if builtins.typeOf alien == "lambda" then ''alien.succeed("post-verification")'' else "" }
                                                             client.succeed("post-verification")
                                                         '' ;
                                                 } ;
